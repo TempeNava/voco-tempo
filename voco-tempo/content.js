@@ -53,7 +53,10 @@
   /* ---------------- icons + subject colours ---------------- */
   const ICONS = {
     logo: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
-    today: '<rect x="3" y="4.5" width="18" height="16.5" rx="3.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><circle cx="12" cy="15.5" r="1.7" fill="currentColor" stroke="none"/>',
+    today: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
+    home: '<path d="M3.5 10.5L12 3.5l8.5 7"/><path d="M5.5 9.5V20.5h13V9.5"/><path d="M10 20.5v-5h4v5"/>',
+    work: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H19v14.5H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M8.5 9.5h7M8.5 13h5"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/>',
+    daybooks: '<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5z"/><path d="M11 19h5.5A2.5 2.5 0 0 1 19 21.5V5.5A2.5 2.5 0 0 0 16.5 3H11"/>',
     week: '<rect x="3" y="4.5" width="18" height="16.5" rx="3.5"/><path d="M3 10h18M9 10v11M15 10v11"/>',
     grades: '<path d="M5 20v-8M12 20V4M19 20v-5"/>',
     homework: '<rect x="5" y="3" width="14" height="18" rx="3.5"/><path d="M9 8.5h6M9 12.5h6M9 16.5h3"/>',
@@ -76,32 +79,56 @@
     lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="3"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     download: '<path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4.5 20.5h15"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H19v17.5H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/>',
+    books: '<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v16H5.5A2.5 2.5 0 0 0 3 21.5z"/><path d="M11 19h5.5A2.5 2.5 0 0 1 19 21.5V5.5A2.5 2.5 0 0 0 16.5 3H11"/>',
+    calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="3.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>',
+    list: '<path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/>',
+    feedback: '<path d="M20.5 12a8.5 8.5 0 1 0-3.4 6.8L20.5 21l-.6-3.6A8.4 8.4 0 0 0 20.5 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/>',
   };
   const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(ICONS).map(([k, v]) => `<symbol id="i-${k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${v}</symbol>`).join('')}</svg>`;
   const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   // Every subject keeps one colour everywhere (timetable, homework, grades). Hues skip red (= problems) and yellow (= "now").
-  const HUES = [205, 165, 265, 320, 25, 135, 235, 190];
-  const hue = s => HUES[[...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
-  // Teacher colours: the teachers are never hard-coded. Each teacher seen in ANY timetable (own group, other erialad, a room) gets the
-  // least-used palette slot the first time, and the choice is remembered, so colours stay stable across weeks. Pro users can recolour any teacher.
-  const TPAL = [205, 165, 265, 320, 25, 135, 235, 190, 285, 95, 45, 340];
-  let tmap = store.get('tcol', {});
-  const teacherIdx = name => {
-    if (!Object.hasOwn(tmap, name)) { const n = TPAL.map((_, i) => Object.values(tmap).filter(x => x === i).length); tmap[name] = n.indexOf(Math.min(...n)); store.set('tcol', tmap); }
-    return tmap[name];
+  // Colours: each subject and each teacher gets the least-used slot of a palette ordered so neighbours differ a lot (skips red = problems,
+  // yellow = "now"); the choice is remembered, so colours stay stable. Anyone can pick any hue (wheel) for a subject; teacher colouring is Pro.
+  const GRID = Array.from({ length: 24 }, (_, i) => 5 + i * 15); // every hue the picker offers, each in a vivid (k = 1) and a muted tone
+  const TONES = [1, 0.55];
+  const AUTO = GRID.filter(h => h > 30 && h < 340).flatMap(h => TONES.map(k => [h, k])); // automatic picks skip red (= problems)
+  let hcol = store.get('hcol3', {});
+  // New subject/teacher: the colour farthest from those already used for that kind (hue distance, +40 when the tone differs).
+  const slot = key => {
+    if (!Object.hasOwn(hcol, key)) {
+      const used = Object.entries(hcol).filter(([k]) => k[0] === key[0]).map(([, v]) => v);
+      const gap = ([h, k]) => Math.min(360, ...used.map(([u, uk]) => { const d = Math.abs(h - u) % 360; return Math.min(d, 360 - d) + (k !== uk ? 40 : 0); }));
+      hcol[key] = AUTO.reduce((b, c) => (gap(c) > gap(b) ? c : b));
+      store.set('hcol3', hcol);
+    }
+    return hcol[key];
   };
+  const css = key => { const [h, k] = slot(key); return `--h:${h};--k:${k}`; };
+  const hue = s => css('s:' + s);
+  const teacherHue = n => css('t:' + n);
   const colorBy = () => (isPro() && store.get('colorby', 'subject') === 'teacher' ? 'teacher' : 'subject');
   const evCss = e => { // CSS variables for a lesson: by subject (default) or by its first teacher; no teacher = grey
-    if (colorBy() !== 'teacher') return `--h:${hue(e.title)}`;
+    if (colorBy() !== 'teacher') return `${hue(e.title)}`;
     const n = e.teachers[0]?.name;
-    return n ? `--h:${TPAL[teacherIdx(n)]}` : '--h:0;--k:0';
+    return n ? teacherHue(n) : '--h:0;--k:0';
   };
   const favs = () => store.get('favs', []);
   const isFav = x => favs().some(f => f.type === x.type && f.id === x.id);
   const list = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const parseDate = s => new Date(String(s).includes('T') ? s : String(s).replace(' ', 'T'));
+  // A date the portal writes (2026-12-09, 9.12.2026, 2026-12-09 08:00) read as a local day, not as UTC — an ISO day parsed
+  // as UTC would land on the day before in Estonia and put a test on the wrong day.
+  const parseDate = s => {
+    const t = String(s ?? '').trim();
+    let m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+    m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    return new Date(t);
+  };
   const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const monday = d => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -117,6 +144,16 @@
       absences_card: 'Puudumised', lesson_n: 'tund',
       lede: (l, h) => `Täna on <b>${l}</b> ${l === 1 ? 'tund' : 'tundi'} ja <b>${h}</b> ${h === 1 ? 'tähtaeg' : 'tähtaega'} lähipäevil.`,
       par: 'samal ajal', prev: 'Eelmine nädal', next: 'Järgmine nädal', search: 'Otsi', menu_nav: 'Peamenüü', wrong: 'Midagi puudu või valesti?', raw_link: 'Vaata toorandmeid', none: 'Tähtaegu pole', this_week: 'Käesolev nädal',
+      daybooks: 'Päevikud', works: 'Tööd', elective: 'valikaine', db: 'päevik',
+      work_test: 'Kontrolltöö', work_tests: 'Kontrolltööd', work_hw: 'Kodutöö', work_indep: 'Iseseisev töö', work_none: 'Lähipäevadel töid pole.',
+      work_this_week: 'See nädal', work_next_week: 'Järgmine nädal', work_overdue: 'Tähtaeg möödas',
+       db_n: 'päevikut', entry: 'sissekanne', entry_n: 'sissekanne', entries_n: 'sissekanne', entries_n2: 'sissekannet',
+      db_last: 'Viimased sissekanded', db_entries: 'Sissekanded', db_new: 'Uus sissekanne', db_daybooks: 'Päevikud', db_none: 'Selle päeviku kohta sissekandeid pole.',
+      db_show_all: 'Näita kõiki', db_show_less: 'Näita vähem', db_open: 'Vaata päeviku sissekandeid', db_close: 'Sulge päevik',
+      db_content: 'Tunni sisu', db_hw: 'Kodutöö', db_grades: 'Hinded', db_feedback: 'Tunni tagasiside', db_notes: 'Märkused', db_given: 'Tunni tagasiside antud', db_give: 'Anna tunnile tagasisidet',
+      db_good: 'Mis läks hästi', db_bad: 'Mis võiks paremini minna', db_send: 'Saada tagasiside', db_cancel: 'Tühista', db_sent: 'Aitäh! Tagasiside on salvestatud.',
+      db_save_err: 'Tagasiside salvestamine ebaõnnestus. Proovi uuesti.', db_tests: 'Kontrolltööd', db_no_neg: 'Negatiivseid hindeid pole.', db_neg: 'Hinded, mis vajavad parandamist',
+      db_subjects: 'Ained', db_search: 'Otsi päevikut või õpetajat…', db_empty: 'Otsingule vastavat päevikut pole.', db_entries_short: 'sissekanne', db_entries_short2: 'sissekannet',
       overdue: 'Hilinenud', tomorrow: 'Homme', later: 'Hiljem', mark_done: 'Märgi tehtud', done: 'tehtud',
       indep: 'Iseseisvad tööd', graded: 'hinnatakse',
       avg: 'Keskmine', count: 'Hindeid', neg: 'Negatiivseid', sort: 'Järjesta', by_recent: 'Uusimad', by_az: 'A–Z', by_avg: 'Keskmine',
@@ -148,6 +185,16 @@
       absences_card: 'Absences', lesson_n: 'lesson',
       lede: (l, h) => `You have <b>${l}</b> ${l === 1 ? 'lesson' : 'lessons'} today and <b>${h}</b> ${h === 1 ? 'deadline' : 'deadlines'} coming up.`,
       par: 'at once', prev: 'Previous week', next: 'Next week', search: 'Search', menu_nav: 'Main menu', wrong: 'Something missing or wrong?', raw_link: 'View raw data', none: 'Nothing due', this_week: 'This week',
+      daybooks: 'Daybooks', works: 'Work', elective: 'elective', db: 'daybook',
+      work_test: 'Test', work_tests: 'Tests', work_hw: 'Homework', work_indep: 'Independent work', work_none: 'No work coming up.',
+      work_this_week: 'This week', work_next_week: 'Next week', work_overdue: 'Overdue',
+       db_n: 'daybooks', entry: 'entry', entry_n: 'entry', entries_n: 'entries', entries_n2: 'entries',
+      db_last: 'Latest entries', db_entries: 'Entries', db_new: 'New entry', db_daybooks: 'Daybooks', db_none: 'No entries for this daybook yet.',
+      db_show_all: 'Show all', db_show_less: 'Show less', db_open: 'View daybook entries', db_close: 'Close daybook',
+      db_content: 'Lesson content', db_hw: 'Homework', db_grades: 'Grades', db_feedback: 'Lesson feedback', db_notes: 'Notes', db_given: 'Your feedback', db_give: 'Give lesson feedback',
+      db_good: 'What went well', db_bad: 'What could be better', db_send: 'Send feedback', db_cancel: 'Cancel', db_sent: 'Thank you! Your feedback was saved.',
+      db_save_err: 'Could not save the feedback. Try again.', db_tests: 'Tests', db_no_neg: 'No negative grades.', db_neg: 'Grades to make up',
+      db_subjects: 'Subjects', db_search: 'Search a daybook or a teacher…', db_empty: 'No daybook matches that search.', db_entries_short: 'entry', db_entries_short2: 'entries',
       overdue: 'Overdue', tomorrow: 'Tomorrow', later: 'Later', mark_done: 'Mark done', done: 'done',
       indep: 'Independent work', graded: 'graded',
       avg: 'Average', count: 'Grades', neg: 'Negative', sort: 'Sort', by_recent: 'Newest', by_az: 'A–Z', by_avg: 'Average',
@@ -179,7 +226,7 @@
 
   /* ---------------- API ---------------- */
   let me = null; // user_data from app_data
-  const PAGE = { today: 'student_main', week: 'student_plan', grades: 'student_current_grades', homework: 'student_homework', absences: 'student_absences', menu: 'food_menu' };
+  const PAGE = { today: 'student_main', week: 'student_plan', grades: 'student_current_grades', homework: 'student_homework', absences: 'student_absences', menu: 'food_menu', daybooks: 'student_daybooks' };
   const raw = {};
   async function api(action, body = {}, { ids = true, key } = {}) {
     const p = { ...body };
@@ -212,8 +259,10 @@
   const groupId = () => me?.study_info_array?.[me.active_marker]?.group_id ?? 0;
 
   /* ---------------- data loaders (normalised) ---------------- */
-  const loadPlan = (mon, target = ownTarget()) => cached(`plan${iso(mon)}${target.type}${target.id}`, async () => {
-    const j = await api('fc_week_plan', { K_group_id: groupId(), type: target.type, type_id: target.id, fc_start: iso(mon) }, { key: 'plan' });
+  // The portal files each request under the page it came from; a week plan for another page (Tööd needs the whole week at once)
+  // says which one, so the server does not log a timetable request against the wrong page.
+  const loadPlan = (mon, target = ownTarget(), page) => cached(`plan${iso(mon)}${target.type}${target.id}${page || ''}`, async () => {
+    const j = await api('fc_week_plan', { K_group_id: groupId(), type: target.type, type_id: target.id, fc_start: iso(mon), ...(page ? { page_name: page } : {}) }, { key: 'plan' });
     if (j.not_public) { const np = []; np.notPublic = true; return np; }
     const ok = [], bad = [];
     for (const e of list(j.events)) {
@@ -236,20 +285,132 @@
     return ok;
   });
 
-  const loadHomework = (action = 'homework_data') => cached(action, async () => {
-    const j = await api(action, { all: false });
+  // "all: true" asks the server for every homework / independent work of the period, not only the last two weeks.
+  const loadHomework = (action = 'homework_data', all = false) => cached(action + (all ? ':all' : ''), async () => {
+    const j = await api(action, { all });
     const hw = j.homework ?? j.independent_work ?? {};
     const out = [];
     for (const [date, items] of Object.entries(hw.new ?? {})) {
       for (const it of list(items)) {
         const text = txt(String(it.work_description?.text ?? it.work_description ?? '').split('##_')[0]);
-        out.push({ date, subject: txt(it.daybook_title ?? it.title), text, teacher: txt(it.teacher), graded: !!it.will_be_graded, neg: it.neg_grade || '' });
+        out.push({ date: String(date).slice(0, 10), subject: txt(it.daybook_title ?? it.title), text, teachers: txt(it.teacher), teacher: txt(it.teacher), graded: !!it.will_be_graded, neg: it.neg_grade || '', kind: action === 'independent_work_data' ? 'indep' : 'hw', raw: it });
       }
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
   });
+  const loadTests = () => cached('tests', async () => { // kontrolltööd, as the portal's daybooks page lists them
+    const j = await api('get_daybooks_data', {});
+    // The portal writes dates as YYYY-MM-DD; keep one shape so both views compare and sort them the same way.
+    const d8 = v => { const m = String(v ?? '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}-${m[2]}-${m[3]}` : String(v ?? ''); };
+    return list(j.tests_data).map(x => ({ date: d8(x.date), teachers: txt(x.teachers), teacher: txt(x.teachers), module: txt(x.module_name), desc: txt(x.description), subject: txt(x.module_name), text: txt(x.description), kind: 'test' }));
+  });
   const doneSet = () => new Set(store.get('done', []));
   const hwKey = h => `${h.date}|${h.subject}|${h.text.slice(0, 40)}`;
+
+  /* ---------------- daybooks (päevikud) ---------------- */
+  // GET_DAYBOOKS_DATA is one response with everything the page needs: every daybook of the student, their latest entries,
+  // the tests, and the daybooks of earlier periods with negative grades. Entry text comes as HTML, so it is parsed inertly.
+  const links = v => [...new DOMParser().parseFromString(String(v ?? ''), 'text/html').body.querySelectorAll('a[href]')]
+    .map(a => ({ url: a.getAttribute('href'), name: a.textContent.trim() || a.getAttribute('href') })).filter(l => /^https?:/i.test(l.url));
+  const dbEntry = (e, date) => ({
+    date, teacher: txt(e?.teacher), content: txt(e?.description), homework: txt(e?.homework?.text ?? e?.homework),
+    hwUntil: txt(e?.homework_timeline), grades: list(e?.grades).map(g => ({ grade: txt(g?.grade), neg: !!g?.is_negative, type: g?.lesson_type })),
+    feedback: txt(e?.grade_feedback), notes: txt(e?.notes), topics: txt(e?.lesson_topics), absence: txt(e?.absence),
+    links: links(e?.description), feedbackEnabled: !!e?.feedback_enabled,
+    given: { good: txt(e?.lesson_feedback?.lesson_feedback_good), bad: txt(e?.lesson_feedback?.lesson_feedback_bad) },
+    raw: e,
+  });
+  const loadDaybooks = () => cached('daybooks', async () => {
+    const j = await api('get_daybooks_data', {});
+    const db = d => ({
+      id: d.daybook_id, name: txt(d.daybook_name || d.module_name || d.subject_name), module: txt(d.module_name),
+      subject: txt(d.subject_name || d.module_name || d.daybook_name), teachers: txt(d.teachers),
+      used: txt(d.used_types), elective: !!d.is_elective, lessons: +d.lesson_size || 0, isModule: !!d.is_module,
+      neg: txt(d.neg_grade), raw: d,
+    });
+    const bySubject = new Map(), groups = [];
+    for (const row of list(j.daybooks_data)) {
+      if (row?.is_module && list(row.daybooks).length) {
+        const g = { module: txt(row.subject_name), items: row.daybooks.map(db) };
+        groups.push(g);
+        g.items.forEach(d => bySubject.set(d.id, { ...d, group: g.module }));
+      } else if (row?.daybook_id) {
+        const d = db(row);
+        bySubject.set(d.id, d);
+        groups.push({ module: '', items: [d] });
+      }
+    }
+    const latest = new Map(); // daybook id -> { entries: [{date, items}], count } from the "latest entries" blocks
+    for (const [date, items] of Object.entries(j.last_records ?? {})) {
+      for (const it of list(items)) {
+        const id = it?.daybook_id;
+        if (!id) continue;
+        if (!latest.has(id)) latest.set(id, { entries: [], count: 0 });
+        const L = latest.get(id);
+        const day = L.entries.find(x => x.date === date) ?? { date, items: [] };
+        if (!L.entries.includes(day)) L.entries.push(day);
+        day.items.push(dbEntry(it, date));
+        L.count++;
+      }
+    }
+    latest.forEach((L, id) => L.entries.sort((a, b) => String(b.date).localeCompare(String(a.date))));
+    const count = m => Object.values(m ?? {}).reduce((a, v) => a + list(v).length, 0);
+    const entryCount = Object.values(j.last_records ?? {}).reduce((a, v) => a + list(v).length, 0);
+    const idOf = x => txt(x.daybook ?? x.module_name); // last_records items name the daybook by title, not by id
+    const perDb = new Map(); // daybook title -> how many entries the portal sent (the only honest "sissekanne" number there)
+    for (const items of Object.values(j.last_records ?? {})) for (const it of list(items)) perDb.set(idOf(it), (perDb.get(idOf(it)) || 0) + 1);
+    return {
+      bySubject, groups: groups.filter(g => g.items.length), latest, perDb,
+      entryCount,
+      tests: list(j.tests_data).map(x => ({ date: txt(x.date), teachers: txt(x.teachers), module: txt(x.module_name), desc: txt(x.description), kind: 'test' })),
+      debts: list(j.prev_ungraded_daybooks).map(row => ({ module: txt(row.subject_name), items: list(row.daybooks).map(db) })),
+      total: bySubject.size, raw: j, _count: count,
+    };
+  });
+  // One daybook's entries: daybook_records_data gives { records: { "<date>": { daybookList: [...] } }, tests_data }.
+  const loadRecords = id => cached(`db${id}`, async () => {
+    const j = await api('daybook_records_data', { daybook_id: id }, { key: 'daybook_records' });
+    const entries = Object.entries(j.records ?? {}).map(([date, day]) => ({ date, items: list(day?.daybookList).map(e => dbEntry(e, date)) }))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return { entries, tests: list(j.tests_data).map(x => ({ date: txt(x.date), teachers: txt(x.teachers), desc: txt(x.description) })) };
+  }, 2 * 60e3);
+  const dbDay = d => { const x = parseDate(d); return isNaN(x) ? String(d) : fmt(x, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
+  const dbShort = d => { const x = parseDate(d); return isNaN(x) ? String(d) : fmt(x, { day: 'numeric', month: 'short' }); };
+  const dbDate = d => { const x = parseDate(d); return isNaN(x) ? String(d) : fmt(x, { day: '2-digit', month: '2-digit', year: 'numeric' }); }; // 09.12.2026, as the portal writes it
+  // a daybook is opened by id from the list; the page keeps its id in the URL hash (#/daybooks?db=12) so a reload reopens it
+  const openDaybook = async (id, name) => {
+    dbSel = { id, name };
+    if (location.hash !== `#/daybooks?db=${id}`) { location.hash = `#/daybooks?db=${id}`; return; } // route() draws it
+    view.innerHTML = `<div class="sk"></div><div class="sk" style="width:70%"></div>`;
+    let r;
+    try { r = await loadRecords(id); } catch (e) { return fail(view, e); }
+    drawDaybook(id, name, r);
+  };
+  // The daybook itself: every entry date as a row, newest first, each row opening into the entries of that date.
+  // Same facts as the portal's modal, but a full page: readable width, one card per entry, feedback where it belongs.
+  function drawDaybook(id, name, r) {
+    const meta = dbData()?.bySubject.get(id);
+    const neg = r.entries.flatMap(x => x.items.flatMap(e => e.grades)).filter(g => g.neg).length;
+    const open = r.entries[0]?.date ?? '';
+    const nEntries = r.entries.reduce((a, x) => a + x.items.length, 0);
+    view.innerHTML = head([meta?.module && meta.module !== name ? meta.module : '', meta?.teachers, meta?.used].filter(Boolean).join(' · '), name || t('daybooks'),
+      `<a class="btn" href="#/homework">${ic('work')}${esc(t('works'))}</a><button class="btn" data-act="dblist">${ic('chevL')}${esc(t('daybooks'))}</button>`) +
+      (r.tests.length ? `<section class="card db-tests"><h2>${ic('list')}${esc(t('db_tests'))}</h2><ul class="rows">${r.tests.map(x => `<li><i class="dot sc" style="${hue(name)}"></i><span class="grow"><b>${esc(x.desc || '')}</b><small>${esc([dbShort(x.date), x.teachers].filter(Boolean).join(' · '))}</small></span>${dbDueTag(x.date)}</li>`).join('')}</ul></section>` : '') +
+      (!r.entries.length ? `<p class="empty">${esc(t('db_none'))}</p>` :
+        `<div class="dbstats"><span class="pill">${nOf(nEntries, t('entry'), t('entries_n2'))}</span>${neg ? `<span class="pill bad">${ic('warn')}${esc(t('db_neg'))}: ${neg}</span>` : ''}</div>
+        <ol class="dbdays dbpage">${r.entries.map(day => `<li><details ${day.date === open ? 'open' : ''}><summary><span class="m">${ic('calendar')}${esc(dbDay(day.date))}</span><span class="grow"></span><span class="pill">${nOf(day.items.length, t('entry'), t('entries_n2'))}</span>${day.items.some(e => e.grades.some(g => g.neg)) ? ic('warn', 'xs sig') : ''}${ic('chevD', 'chev')}</summary>
+          <div class="dbbody">${day.items.map((e, i) => dbEntryHtml({ ...e, dbId: id, idx: i, date: day.date }, { records: true })).join('')}</div></details></li>`).join('')}</ol>`);
+    document.title = `${name || t('daybooks')} · Tempo`;
+  }
+  const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // A due date as a tag: red when it has passed, yellow for today, plain otherwise — the same signal as on the Tööd board.
+  const dbDueTag = date => {
+    const x = parseDate(date);
+    if (!date || isNaN(x)) return '';
+    const n = Math.round((startOfDay(x) - startOfDay(new Date())) / 864e5);
+    const cls = n < 0 ? 'bad' : n === 0 ? 'now' : '';
+    return `<span class="tag ${cls}">${ic('calendar')}${esc(dbShort(date))}</span>`;
+  };
 
   const loadGrades = () => cached('grades', async () => {
     const j = await api('current_grades_data', {});
@@ -302,10 +463,10 @@
   });
 
   /* ---------------- shell ---------------- */
-  const NAV = ['today', 'week', 'grades', 'homework', 'absences', 'menu', 'more'];
-  const PATHS = { '/': 'today', '/tunniplaan': 'week', '/jooksvad_hinded': 'grades', '/kodused_ylesanded': 'homework', '/puudumised': 'absences', '/toidumenyy': 'menu' };
+  const NAV = ['today', 'week', 'daybooks', 'grades', 'homework', 'absences', 'menu', 'more'];
+  const PATHS = { '/': 'today', '/tunniplaan': 'week', '/kodused_ylesanded': 'homework', '/jooksvad_hinded': 'grades', '/puudumised': 'absences', '/toidumenyy': 'menu' };
   const MORE = [
-    ['/minu_andmed', 'Minu andmed', 'My data'], ['/paevikud', 'Päevikud', 'Daybooks'], ['/kokkuvotvad_hinded', 'Kokkuvõtvad hinded', 'Summary grades'],
+    ['/minu_andmed', 'Minu andmed', 'My data'], ['/kokkuvotvad_hinded', 'Kokkuvõtvad hinded', 'Summary grades'],
     ['/iseseisvad_tood', 'Iseseisvad tööd', 'Independent work'], ['/oppematerjalid', 'Õppematerjalid', 'Study materials'], ['/konsultatsioonid', 'Konsultatsioonid', 'Consultations'],
     ['/valikained', 'Valikained', 'Electives'], ['/individuaalne_oppekava', 'Individuaalne õppekava', 'Individual curriculum'], ['/opiabi', 'Õpiabi', 'Learning assistance'],
     ['/vota', 'VÕTA', 'APEL'], ['/toetused', 'Toetused', 'Subsidies'], ['/avaldused', 'Avaldused', 'Applications'], ['/dokumendid', 'Dokumendid', 'Documents'],
@@ -331,10 +492,21 @@
     root = document.createElement('div');
     root.className = 'root';
     shadow.append(root);
+    // The login form lives in the page's normal DOM (shown inside the sheet through a <slot>): password managers such as Proton Pass
+    // only look for forms there, not inside a shadow root. Custom properties still reach it, because the slot sits inside .root.
+    const lf = document.createElement('style');
+    lf.textContent = `#tempo-host form.auth{display:grid;gap:10px;margin:14px 0 0;font:inherit;color:var(--ink)}
+#tempo-host form.auth input{box-sizing:border-box;width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;min-width:0}
+#tempo-host form.auth input::placeholder{color:var(--mute)}
+#tempo-host form.auth .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tempo-host form.auth button{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
+#tempo-host form.auth button.primary{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+#tempo-host form.auth :focus-visible{outline:3px solid var(--pri);outline-offset:2px}`;
+    host.append(lf);
     document.body.appendChild(host);
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
-    root.addEventListener('submit', e => { e.preventDefault(); if (e.target.dataset.act === 'auth') authSubmit(e.target, e.submitter?.dataset.mode === 'register' ? 'register' : 'login'); });
+    root.addEventListener('submit', e => e.preventDefault());
     addEventListener('focus', onFocus);
     document.addEventListener('keydown', onKey);
     addEventListener('hashchange', route);
@@ -368,25 +540,31 @@
   }
 
   /* ---------------- router ---------------- */
-  const VIEWS = { today: viewToday, week: viewWeek, grades: viewGrades, homework: viewHomework, absences: viewAbsences, menu: viewMenu, more: viewMore };
+  const VIEWS = { today: viewToday, week: viewWeek, daybooks: viewDaybooks, grades: viewGrades, homework: viewHomework, absences: viewAbsences, menu: viewMenu, more: viewMore };
   async function route() {
-    const id = location.hash.replace(/^#\//, '').split('?')[0];
+    const h = location.hash.replace(/^#\//, '');
+    const id = h.split('?')[0];
     current = VIEWS[id] ? id : 'today';
     if (current !== 'week') planTarget = ownTarget(); // leaving the Week page returns to your own timetable
+    if (current !== 'daybooks') dbSel = null;
     const my = ++tok;
     shadow.querySelectorAll('[data-nav]').forEach(a => (a.dataset.nav === current ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     document.title = `${t(current)} · Tempo`;
     $('main').classList.toggle('full', current === 'week');
     $('.foot').hidden = current === 'more';
     view.innerHTML = `<div class="sk"></div><div class="sk" style="width:60%"></div>`;
-    try { await VIEWS[current](view, () => my === tok); }
+    const db = current === 'daybooks' ? +(new URLSearchParams(h.split('?')[1] || '').get('db') || 0) : 0;
+    if (db) dbSel = { id: db, name: dbNameOf(db) };
+    try { await (db ? openDaybook(db, dbSel.name) : VIEWS[current](view, () => my === tok)); }
     catch (e) { if (my === tok) fail(view, e); }
     root.scrollTop = 0;
   }
   const alive = my => my();
   function fail(el, e) {
     if (e?.message === 'auth') { el.innerHTML = `<p class="err">Session expired — <a href="${ORIGIN}/" onclick="sessionStorage.setItem('tempo.classic','1')" style="text-decoration:underline">log in</a> and reload.</p>`; return; }
-    el.innerHTML = `<p class="err">${esc(t('err'))}. <button class="btn ghost" data-act="reload">${esc(t('retry'))}</button></p>`;
+    // Say what failed, in one short line: "homework_data: fail" tells the cause, "could not load" does not.
+    const why = e?.message && e.message !== 'fail' ? e.message : 'portal error';
+    el.innerHTML = `<p class="err">${esc(t('err'))} <small class="errwhy">(${esc(why)})</small> <button class="btn ghost" data-act="reload">${esc(t('retry'))}</button></p>`;
   }
   const head = (sub, title, actions = '', refresh = true) =>
     `<div class="pagehead"><div><p class="sub">${esc(sub)}</p><h1>${esc(title)}</h1></div><div class="actions">${actions}${refresh ? `<button class="icon-btn" data-act="reload" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">${ic('refresh')}</button>` : ''}</div></div>`;
@@ -448,19 +626,19 @@
       <h1>${esc(t('hello'))}, ${esc(first)}</h1><p class="lede" id="lede">&nbsp;</p><p class="next" id="next"></p></header>
       <div class="bento">
         <section class="card span2" id="c-sched"><h2>${esc(t('lessons_today'))}${go('week')}</h2><div class="body">${skel}</div></section>
-        <section class="card flat" id="c-hw"><h2>${esc(t('due_soon'))}${go('homework')}</h2><div class="body">${skel}</div></section>
+        <section class="card flat" id="c-hw"><h2>${esc(t('works'))}${go('homework')}</h2><div class="body">${skel}</div></section>
         <section class="card flat span2" id="c-gr"><h2>${esc(t('latest_grades'))}${go('grades')}</h2><div class="body">${skel}</div></section>
         <section class="card flat" id="c-ab"><h2>${esc(t('absences_card'))}${go('absences')}</h2><div class="body">${skel}</div></section>
       </div>`;
     const fill = async (id, fn) => {
       let out;
-      try { out = await fn(); } catch (e) { out = null; if (alive(ok)) $(`#${id} .body`).innerHTML = `<p class="err">${esc(t('err'))}${e.message === 'auth' ? ' (login)' : ''}</p>`; return null; }
+      try { out = await fn(); } catch (e) { out = null; if (alive(ok)) $(`#${id} .body`).innerHTML = `<p class="err">${esc(t('err'))}${e.message === 'auth' ? ' (login)' : ` <small class="errwhy">(${esc(e.message || 'portal error')})</small>`}</p>`; return null; }
       if (alive(ok)) $(`#${id} .body`).innerHTML = out.html;
       return out.n;
     };
     const pro = isPro();
     let todayEv = [];
-    if (!pro) ['c-hw', 'c-gr', 'c-ab'].forEach(id => { $(`#${id} .body`).innerHTML = lock(); });
+    if (!pro) ['c-hw', 'c-gr', 'c-ab'].forEach(id => { $(`#${id} .body`).innerHTML = lock(); }); // Tööd is a Pro card, as it was
     const [nl, nh] = await Promise.all([
       fill('c-sched', async () => {
         const ev = (await loadPlan(monday(now))).filter(e => iso(e.start) === iso(now));
@@ -468,14 +646,20 @@
         return { html: timeline(ev, now), n: ev.length };
       }),
       !pro ? null : fill('c-hw', async () => {
+        // Kontrolltööd, kodutööd and iseseisvad tööd together, two weeks ahead: what the portal spreads over three pages.
         const done = doneSet();
-        const items = (await loadHomework()).filter(h => !done.has(hwKey(h)) && Math.round((startOfDay(parseDate(h.date)) - today) / 864e5) <= 3).slice(0, 6);
-        return { n: items.length, html: items.length ? `<ul class="rows">${items.map(h => `<li><i class="dot sc" style="--h:${hue(h.subject)}"></i><span class="grow"><b>${esc(h.subject)}</b><small>${esc(h.text.slice(0, 70))}</small></span><small class="when">${esc(dueLabel(h.date, today))}</small></li>`).join('')}</ul>` : `<p class="empty">${esc(t('nothing_due'))}</p>` };
+        const [tests, hw, indep] = await Promise.all([loadTests().catch(() => []), loadHomework('homework_data'), loadHomework('independent_work_data').catch(() => [])]);
+        const items = [...tests, ...hw, ...indep]
+          .filter(h => h.date && !done.has(hwKey(h)) && Math.round((startOfDay(parseDate(h.date)) - today) / 864e5) <= 13)
+          .sort((a, b) => parseDate(a.date) - parseDate(b.date));
+        const wk = items.filter(h => Math.round((startOfDay(parseDate(h.date)) - today) / 864e5) < 7).length;
+        const kind = h => `<span class="tag k-${h.kind}">${esc(t(h.kind === 'test' ? 'work_test' : h.kind === 'indep' ? 'work_indep' : 'work_hw'))}</span>`;
+        return { n: wk, html: items.length ? `<ul class="rows works">${items.map(h => `<li class="${parseDate(h.date) < today ? 'over' : ''}"><i class="dot sc" style="${hue(h.subject)}"></i><span class="grow"><b>${esc(h.subject)}</b><small>${esc([h.text, h.teachers].filter(Boolean).join(' · ').slice(0, 80))}</small></span>${kind(h)}<small class="when">${esc(dueLabel(h.date, today))}</small></li>`).join('')}</ul>` : `<p class="empty">${esc(t('work_none'))}</p>` };
       }),
       !pro ? null : fill('c-gr', async () => {
         const subs = await loadGrades();
         const all = subs.flatMap((s, si) => s.grades.map((g, gi) => ({ ...g, s: si, gi, subject: s.name }))).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
-        return { html: all.length ? `<ul class="rows">${all.map(g => `<li><i class="dot sc" style="--h:${hue(g.subject)}"></i><span class="grow"><b>${esc(g.subject)}</b><small>${esc(g.date)}</small></span>${chip(g, [g.s, g.gi], 'sm')}</li>`).join('')}</ul>` : `<p class="empty">${esc(t('no_grades'))}</p>` };
+        return { html: all.length ? `<ul class="rows">${all.map(g => `<li><i class="dot sc" style="${hue(g.subject)}"></i><span class="grow"><b>${esc(g.subject)}</b><small>${esc(g.date)}</small></span>${chip(g, [g.s, g.gi], 'sm')}</li>`).join('')}</ul>` : `<p class="empty">${esc(t('no_grades'))}</p>` };
       }),
       !pro ? null : fill('c-ab', async () => {
         const a = await loadAbsences();
@@ -496,7 +680,9 @@
   function weekLegend(events) {
     const names = [...new Set(events.flatMap(e => e.teachers.map(p => p.name)))].sort((a, b) => a.localeCompare(b, locale()));
     const byT = colorBy() === 'teacher';
-    return `<div class="legend">${seg([['subject', t('by_subject')], ['teacher', t('by_teacher')]], colorBy(), 'colorby', 'k')}${byT ? names.map(n => `<button class="lg" data-act="tcolor" data-n="${esc(n)}" title="${esc(t('pick_color'))}"><i class="dot sc" style="--h:${TPAL[teacherIdx(n)]}"></i>${esc(n)}</button>`).join('') + (events.some(e => !e.teachers.length) ? `<span class="lg"><i class="dot sc" style="--h:0;--k:0"></i>${esc(t('no_teacher'))}</span>` : '') : ''}${isPro() ? favs().map(f => `<button class="lg fav" data-act="target" data-type="${esc(f.type)}" data-id="${f.id}" data-name="${esc(f.name)}">${ic('star', 'xs')}${esc(f.name)}</button>`).join('') : ''}</div>`;
+    const subs = [...new Set(events.filter(e => !e.err).map(e => e.title))].sort((a, b) => a.localeCompare(b, locale()));
+    const lg = (key, n) => `<button class="lg" data-act="color" data-key="${esc(key)}" data-label="${esc(n)}" title="${esc(t('pick_color'))}"><i class="dot sc" style="${css(key)}"></i>${esc(n)}</button>`;
+    return `<div class="legend">${seg([['subject', t('by_subject')], ['teacher', t('by_teacher')]], colorBy(), 'colorby', 'k')}${(byT ? names.map(n => lg('t:' + n, n)).join('') + (events.some(e => !e.teachers.length) ? `<span class="lg"><i class="dot sc" style="--h:0;--k:0"></i>${esc(t('no_teacher'))}</span>` : '') : subs.map(n => lg('s:' + n, n)).join(''))}${isPro() ? favs().map(f => `<button class="lg fav" data-act="target" data-type="${esc(f.type)}" data-id="${f.id}" data-name="${esc(f.name)}">${ic('star', 'xs')}${esc(f.name)}</button>`).join('') : ''}</div>`;
   }
 
   // Lays out overlapping events side by side: clusters of transitively overlapping events share the column width.
@@ -540,7 +726,14 @@
       const hdr = head(`${isOwn() ? '' : t(planTarget.type === 'K_group' ? 'group' : planTarget.type) + ' · '}${fmt(days[0], { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}`, isOwn() ? t('week') : planTarget.name,
         `${isOwn() ? '' : `<button class="btn primary" data-act="mine">${ic('x')}${esc(t('my_plan'))}</button>${isPro() ? `<button class="btn" data-act="fav">${ic('star')}${esc(t(isFav(planTarget) ? 'fav_del' : 'fav_add'))}</button>` : ''}`}<button class="btn" data-act="${isPro() ? 'ics' : 'pro'}">${ic('download')}${esc(t('ics'))}</button><div class="stepper"><button class="icon-btn" data-act="wk" data-d="-1" aria-label="${esc(t('prev'))}" title="${esc(t('prev'))}">${ic('chevL')}</button><button class="btn" data-act="wk" data-d="0">${esc(t('this_week'))}</button><button class="icon-btn" data-act="wk" data-d="1" aria-label="${esc(t('next'))}" title="${esc(t('next'))}">${ic('chevR')}</button></div>`);
       if (events.notPublic) { v.innerHTML = hdr + `<p class="empty">${esc(t('not_public'))}</p>`; return; }
-      v.innerHTML = hdr + weekLegend(events) +
+      // What is due that week, under the header: tests, homework and independent work as small chips per day, linking to Tööd.
+      const work = view._work;
+      const wkDays = days.slice(0, shown.length);
+      const wstrip = work && work.length ? `<a class="wstrip" href="#/homework">${ic('work')}<span class="wstrip-days">${wkDays.map(d => {
+        const n = work.filter(x => iso(parseDate(x.date)) === iso(d)).length;
+        return `<span class="wd ${n ? 'has' : ''} ${iso(d) === todayIso ? 'today' : ''}" title="${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'short' }))}"><i>${esc(fmt(d, { weekday: 'narrow' }))}</i>${n ? `<b>${n}</b>` : ''}</span>`;
+      }).join('')}</span><span class="grow">${esc(t('works'))} ${esc(t('work_this_week').toLowerCase())} · ${work.length}</span>${ic('chevR', 'xs')}</a>` : '';
+      v.innerHTML = hdr + weekLegend(events) + wstrip +
         (nGroups || nErr ? `<p class="wk-note">${nGroups ? `<span class="pill">${ic('layers')}${esc(I18N[lang].overlaps(nGroups))}</span>` : ''}${nErr ? `<span class="pill bad">${ic('warn')}${esc(t('dataerr'))}: ${nErr}</span>` : ''}</p>` : '') +
         `<div class="wk-scroll"><div class="wk" style="--hh:${60 * PPM}px;grid-template-columns:56px repeat(${shown.length}, minmax(110px, 1fr))">
           <div class="wk-h"></div>${shown.map(d => `<div class="wk-h ${iso(d) === todayIso ? 'today' : ''}"><span>${esc(fmt(d, { weekday: 'short' }))}</span><strong>${d.getDate()}</strong></div>`).join('')}
@@ -549,23 +742,33 @@
             if (g.length > 1) { // parallel lessons: ONE collapsible block listing their names
               const [from, to] = groupSpan(g), top = (mins(from) - lo) * PPM, h = (mins(to) - mins(from)) * PPM - 3;
               return `<div class="ev grp ${g.every(e => state(e, now) === 'past') ? 'past' : g.some(e => state(e, now) === 'now') ? 'now' : ''}" style="top:${top}px;height:${h}px;--h:${h}px"><details><summary title="${esc(t('open_hint'))}"><span class="top"><time>${hhmm(from)}–${hhmm(to)}</time><span class="par">${ic('layers', 'xs')}${g.length}</span></span><span class="names">${esc(groupNames(g).join(', '))}</span>${ic('chevD', 'chev')}</summary>
-                <ul>${g.map(e => `<li><div role="button" tabindex="0" data-act="ev" data-i="${flat.indexOf(e)}" class="item ${e.err ? 'bad' : 'sc'} ${e.status === 'x' ? 'cx' : ''}" style="${evCss(e)}"><b>${e.err ? ic('warn', 'xs') : ''}${esc(e.title)}</b><span class="meta">${m('clock', `${hhmm(e.start)}${e.end ? '–' + hhmm(e.end) : ''}`)}${meta(e)}</span></div></li>`).join('')}</ul></details></div>`;
+                <ul>${g.map(e => `<li><div role="button" tabindex="0" data-act="ev" data-i="${flat.indexOf(e)}" class="item ${e.err ? 'bad' : 'sc'} ${e.status === 'x' ? 'cx' : ''}" style="${evCss(e)}"><b>${e.err ? ic('warn', 'xs') : ''}${esc(e.title)}</b><span class="meta">${m('clock', `${hhmm(e.start)}${e.end ? '–' + hhmm(e.end) : ''}`)}${meta(e)}</span>${e.dining ? `<span class="tag lunch">${ic('menu')}${esc(e.dining)}</span>` : ''}</div></li>`).join('')}</ul></details></div>`;
             }
             const e = g[0], short = (endM(e) - mins(e.start)) * PPM < 66;
-            return `<div role="button" tabindex="0" class="ev ${e.err ? 'bad' : 'sc'} ${state(e, now)} ${e.status === 'x' ? 'cx' : e.status ? 'chg' : ''} ${short ? 'short' : ''}" data-act="ev" data-i="${flat.indexOf(e)}" style="${evCss(e)};top:${(mins(e.start) - lo) * PPM}px;height:${(endM(e) - mins(e.start)) * PPM - 3}px"><span class="top"><time>${hhmm(e.start)}${e.end && !short ? '–' + hhmm(e.end) : ''}</time>${e.dining ? ic('menu', 'xs') : ''}${e.err ? ic('warn', 'xs sig') : ''}</span><b>${esc(e.title)}</b><span class="meta">${meta(e)}</span></div>`;
+            return `<div role="button" tabindex="0" class="ev ${e.err ? 'bad' : 'sc'} ${state(e, now)} ${e.status === 'x' ? 'cx' : e.status ? 'chg' : ''} ${short ? 'short' : ''}" data-act="ev" data-i="${flat.indexOf(e)}" style="${evCss(e)};top:${(mins(e.start) - lo) * PPM}px;height:${(endM(e) - mins(e.start)) * PPM - 3}px"><span class="top"><time>${hhmm(e.start)}${e.end && !short ? '–' + hhmm(e.end) : ''}</time>${e.dining ? ic('menu', 'xs') : ''}${e.err ? ic('warn', 'xs sig') : ''}</span><b>${esc(e.title)}</b><span class="meta">${meta(e)}</span>${e.dining ? `<span class="tag lunch">${ic('menu')}${esc(e.dining)}</span>` : ''}</div>`;
           }).join('')}${iso(d) === todayIso && mins(now) >= lo && mins(now) <= hi ? `<div class="nowline" style="top:${(mins(now) - lo) * PPM}px"></div>` : ''}</div>`).join('')}
         </div></div>` +
         (bad.length ? `<div class="card" style="margin-top:20px"><h2>${ic('warn')}${esc(t('bad_rows'))}</h2><ul class="rows">${bad.map(e => `<li><span class="grow"><b>${esc(txt(e.title) || 'null')}</b><small>${esc(JSON.stringify(e).slice(0, 160))}</small></span></li>`).join('')}</ul></div>` : '');
     };
     view._draw = draw;
     view._events = () => events.filter(e => !isNaN(e.start));
+    // the week's work chips (best effort: a failing work request must not break the timetable)
+    const workChips = async () => {
+      const from = start, to = addDays(start, 7);
+      try {
+        if (!isPro()) { view._work = []; return; }
+        const all = await Promise.all([loadTests(), loadHomework('homework_data'), loadHomework('independent_work_data')].map(p => p.catch(() => [])));
+        view._work = all.flat().filter(x => x.date && parseDate(x.date) >= from && parseDate(x.date) < to);
+      } catch { view._work = []; }
+    };
     view._week = async d => {
       start = d === 0 ? monday(new Date()) : addDays(start, d * 7);
       v.innerHTML = skel;
       try { events = await loadPlan(start, planTarget); } catch (e) { return fail(v, e); }
+      await workChips();
       draw();
     };
-    view._retarget = async () => { v.innerHTML = skel; try { events = await loadPlan(start, planTarget); } catch (e) { return fail(v, e); } draw(); };
+    view._retarget = async () => { v.innerHTML = skel; try { events = await loadPlan(start, planTarget); } catch (e) { return fail(v, e); } await workChips(); draw(); };
     view._ev = i => {
       const e = flat[i];
       const nr = e.from ? (e.to && e.to !== e.from ? `${e.from}–${e.to}` : e.from) : '';
@@ -577,13 +780,89 @@
         ${e.url ? `<dt>E-õpe</dt><dd><a class="lnk" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(t('estudy'))} ${ic('out', 'xs')}</a></dd>` : ''}</dl>`);
     };
     events = await loadPlan(start, planTarget);
+    await workChips();
     if (alive(ok)) draw();
+  }
+
+  /* ---------------- daybooks ---------------- */
+  const dbGrade = g => `<span class="gchip ${g.neg ? 'neg' : ''} ${/^\d/.test(g.grade) ? '' : 'txt'}">${esc(g.grade)}</span>`;
+
+  // One entry: teacher, lesson content, grades, homework (with its deadline), feedback and notes, in the same order as the portal's
+  // daybook card but as one readable block: no box inside a box, no dashed rules under every label.
+  const dbEntryHtml = (e, { records = false } = {}) => {
+    const rows = [
+      e.content ? `<div class="dbe"><b>${esc(t('db_content'))}</b><p>${esc(e.content)}</p>${e.links.length ? `<p class="db-links">${e.links.map(l => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)} ${ic('out', 'xs')}</a>`).join('')}</p>` : ''}</div>` : '',
+      e.grades.length ? `<div class="dbe"><b>${esc(t('db_grades'))}</b><p class="gchips">${e.grades.map(dbGrade).join('')}</p></div>` : '',
+      e.homework ? `<div class="dbe"><b>${esc(t('db_hw'))}</b>${e.hwUntil ? `<span class="tag">${ic('calendar')}${esc(e.hwUntil)}</span>` : ''}<p>${esc(e.homework)}</p></div>` : '',
+      e.feedback ? `<div class="dbe"><b>${esc(t('db_feedback'))}</b><p>${esc(e.feedback)}</p></div>` : '',
+      e.notes ? `<div class="dbe"><b>${esc(t('db_notes'))}</b><p>${esc(e.notes)}</p></div>` : '',
+      e.topics ? `<div class="dbe"><b>${esc(t('info'))}</b><p>${esc(e.topics)}</p></div>` : '',
+    ].join('');
+    const given = e.given.good || e.given.bad
+      ? `<div class="dbe fb-given"><b>${esc(t('db_given'))}</b>${e.given.good ? `<p class="fb-good">${ic('check', 'xs')}${esc(e.given.good)}</p>` : ''}${e.given.bad ? `<p class="fb-bad">${ic('warn', 'xs')}${esc(e.given.bad)}</p>` : ''}</div>` : '';
+    const give = e.feedbackEnabled && records
+      ? `<button class="btn fb-btn" data-act="feedback" data-db="${esc(e.dbId ?? '')}" data-date="${esc(e.date)}" data-i="${e.idx ?? 0}">${ic('feedback')}${esc(t('db_give'))}</button>` : '';
+    return `<article class="dbentry ${e.absence ? 'absent' : ''}">
+      <header><span class="teacher">${ic('user', 'xs')}${esc(e.teacher || '—')}</span>${e.absence ? `<span class="tag bad">${esc(e.absence)}</span>` : ''}</header>
+      ${rows || `<p class="empty">${esc(t('no_data'))}</p>`}${given}${give}</article>`;
+  };
+
+  // Daybook list: the module (eriala) groups, every daybook as one row with what it is and how many lessons it has.
+  async function viewDaybooks(v, ok) {
+    const d = await loadDaybooks();
+    if (!alive(ok)) return;
+    dbResolve = [d];
+    drawDaybookList(v, d);
+  }
+  function drawDaybookList(v, d) {
+    const nEntries = x => d.perDb.get(x.name) ?? 0; // entries the portal actually sent for this daybook (none, if none)
+    const row = x => {
+      const n = nEntries(x);
+      return `<li class="dbrow sc" style="${hue(x.name)}" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-q="${esc(`${x.name} ${x.module} ${x.teachers}`.toLowerCase())}"><span class="mark" aria-hidden="true">${ic(x.isModule ? 'books' : 'book')}</span>
+        <span class="grow"><b>${esc(x.name)}</b><small>${[x.module && x.module !== x.name ? x.module : '', x.used, x.elective ? esc(t('elective')) : ''].filter(Boolean).map(esc).join(' · ') || esc(t('db'))}</small></span>
+        <span class="dbmeta">${n ? `<span class="pill">${nOf(n, t('entry'), t('entries_n2'))}</span>` : ''}${x.neg ? `<span class="tag bad">${esc(x.neg)}</span>` : ''}</span>
+        <button class="btn" data-act="db" data-id="${esc(x.id)}" data-name="${esc(x.name)}">${ic('eye')}${esc(t('db_open'))}</button></li>`;
+    };
+    // What the portal's daybooks page leads with: the tests (kontrolltööd) and the daybooks with an old grade still to be fixed.
+    // The "latest entries" list and the totals row are not here — they only made the page longer.
+    const neg = d.debts.reduce((a, g) => a + g.items.length, 0);
+    const recent = [...d.latest].flatMap(([id, L]) => L.entries.flatMap(x => x.items.map(e => ({ ...e, id, name: d.bySubject.get(id)?.name || '' })))).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
+    const tests = [...d.tests].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    v.innerHTML = head(nOf(d.total, t('db'), t('db_n')), t('daybooks')) +
+      `<div class="dbtools"><label class="dbsearch">${ic('search')}<input type="search" data-act="dbfilter" value="${esc(dbFilter)}" placeholder="${esc(t('db_search'))}" aria-label="${esc(t('db_search'))}"></label></div>` +
+      `<section class="dbsec db-tests"><h2>${ic('list')}${esc(t('db_tests'))}<span class="pill">${tests.length}</span><span class="sub dbfound"></span></h2>${tests.length
+        ? `<ul class="dbTestList">${tests.map(x => `<li class="dbTest">
+            <span class="dbTestMeta">${ic('calendar', 'xs')}${esc(dbDate(x.date))}</span>
+            <span class="dbTestMeta">${ic('user', 'xs')}${esc(x.teachers)}</span>
+            <span class="dbTestMeta">${ic('book', 'xs')}${esc(x.module)}</span>
+            <span class="dbTestDesc">${ic('list', 'xs')}${esc(x.desc)}</span>${dbDueTag(x.date)}</li>`).join('')}</ul>`
+        : `<p class="empty">${esc(t('db_none'))}</p>`}</section>` +
+      (recent.length ? `<section class="dbsec db-recent"><h2>${ic('list')}${esc(t('db_last'))}</h2><ul class="rows">${recent.map(e => `<li data-act="db" data-id="${esc(e.id)}" data-name="${esc(e.name)}"><i class="dot sc" style="${hue(e.name)}"></i><span class="grow"><b>${esc(e.name)}</b><small>${esc([dbShort(e.date), e.teacher, e.content.slice(0, 90)].filter(Boolean).join(' · '))}</small></span>${e.grades.map(g => `<span class="tag ${g.neg ? 'bad' : ''}">${esc(g.grade)}</span>`).join('')}</li>`).join('')}</ul></section>` : '') +
+      (d.debts.length ? `<section class="dbsec db-debts"><h2>${ic('warn')}${esc(t('db_neg'))}<span class="pill bad">${neg}</span></h2><ul class="dblist">${d.debts.map(g => (g.module ? `<li class="dbgroup"><h3>${ic('books', 'xs')}${esc(g.module)}</h3><ul>${g.items.map(row)}</ul></li>` : g.items.map(row))).join('')}</ul></section>` : '') +
+      `<section class="dbsec"><h2>${esc(t('db_daybooks'))}<span class="sub dbfound"></span></h2><ul class="dblist dbgroups">${d.groups.map(g => g.module
+        ? `<li class="dbgroup"><h3>${ic('books', 'xs')}${esc(g.module)}</h3><ul>${g.items.map(row).join('')}</ul></li>`
+        : g.items.map(row).join('')).join('')}</ul></section>`;
+    dbFilterRows(v);
+  }
+  // A search narrows the daybook list down (module headings without a hit disappear) and shows how many were found.
+  function dbFilterRows(v) {
+    const q = dbFilter.trim().toLowerCase();
+    let hits = 0;
+    v.querySelectorAll('.dbrow').forEach(li => {
+      const ok = !q || (li.dataset.q || '').includes(q);
+      li.hidden = !ok;
+      if (ok) hits++;
+    });
+    v.querySelectorAll('.dbgroup').forEach(g => (g.hidden = !g.querySelector('.dbrow:not([hidden])')));
+    const note = v.querySelector('.dbfound');
+    if (note) note.textContent = q ? `${hits} / ${v.querySelectorAll('.dbrow').length}` : '';
   }
 
   const seg = (items, cur, act, key) => `<div class="seg" role="group">${items.map(([id, label], n) => `<button data-act="${act}" data-${key}="${esc(id)}" aria-pressed="${id === cur}">${esc(label)}</button>`).join('')}</div>`;
 
   async function viewHomework(v, ok) {
     let kind = 'homework_data';
+    const load = k => (k === 'tests' ? loadTests() : loadHomework(k));
     const today = startOfDay(new Date());
     const draw = items => {
       const done = doneSet();
@@ -591,15 +870,15 @@
       const cols = [[t('overdue'), 'over'], [t('today'), ''], [t('tomorrow'), ''], [t('later'), '']].map(([n, c]) => ({ n, c, items: [] }));
       items.forEach(h => cols[col(h)].items.push(h));
       v.innerHTML = head(`${items.filter(h => !done.has(hwKey(h))).length} / ${items.length}`, t('homework'),
-        seg([['homework_data', t('homework')], ['independent_work_data', t('indep')]], kind, 'hwkind', 'k')) +
+        seg([['homework_data', t('homework')], ['independent_work_data', t('indep')], ['tests', t('work_tests')]], kind, 'hwkind', 'k')) +
         (items.length ? `<div class="kanban">${cols.map(c => `<section class="col ${c.c}"><h2><span>${esc(c.n)}</span><span class="count">${c.items.length}</span></h2>${c.items.map(h => {
           const d = done.has(hwKey(h));
-          return `<article class="task sc ${d ? 'done' : ''}" style="--h:${hue(h.subject)}"><h3>${esc(h.subject)}</h3><p>${esc(h.text)}</p><footer><span class="foot-meta"><span>${esc(fmt(parseDate(h.date), { day: 'numeric', month: 'short' }))}</span>${h.teacher ? `<span>${esc(h.teacher)}</span>` : ''}${h.graded ? `<span>${esc(t('graded'))}</span>` : ''}</span><button class="check" data-act="done" data-k="${esc(hwKey(h))}" aria-pressed="${d}" aria-label="${esc(t('mark_done'))}" title="${esc(t('mark_done'))}">${ic('check')}</button></footer></article>`;
+          return `<article class="task sc ${d ? 'done' : ''}" style="${hue(h.subject)}"><h3>${esc(h.subject)}</h3><p>${esc(h.text)}</p><footer><span class="foot-meta"><span>${esc(fmt(parseDate(h.date), { day: 'numeric', month: 'short' }))}</span>${h.teacher ? `<span>${esc(h.teacher)}</span>` : ''}${h.graded ? `<span>${esc(t('graded'))}</span>` : ''}</span><button class="check" data-act="done" data-k="${esc(hwKey(h))}" aria-pressed="${d}" aria-label="${esc(t('mark_done'))}" title="${esc(t('mark_done'))}">${ic('check')}</button></footer></article>`;
         }).join('') || `<p class="none">${esc(t('none'))}</p>`}</section>`).join('')}</div>` : `<p class="empty">${esc(t('nothing_due'))}</p>`);
     };
-    view._hw = async k => { kind = k; v.innerHTML = skel; try { draw(await loadHomework(kind)); } catch (e) { fail(v, e); } };
-    view._redraw = async () => draw(await loadHomework(kind));
-    const items = await loadHomework(kind);
+    view._hw = async k => { kind = k; v.innerHTML = skel; try { draw(await load(kind)); } catch (e) { fail(v, e); } };
+    view._redraw = async () => draw(await load(kind));
+    const items = await load(kind);
     if (alive(ok)) draw(items);
   }
 
@@ -618,7 +897,7 @@
       <div class="gboard" id="gboard"></div>`;
     const board = () => {
       $('#gboard').innerHTML = [...subs].filter(s => s.grades.length).sort(order[sort]).map(s => `
-        <article class="card gcard sc ${s.hasNeg ? 'has-neg' : ''}" style="--h:${hue(s.name)}"><header><div><p class="mod">${esc(s.module)}</p><h3>${esc(s.name)}</h3></div><span class="avg">${s.avg ? s.avg.toFixed(1) : ''}</span></header>
+        <article class="card gcard sc ${s.hasNeg ? 'has-neg' : ''}" style="${hue(s.name)}"><header><div><p class="mod">${esc(s.module)}</p><h3>${esc(s.name)}</h3></div><span class="avg">${s.avg ? s.avg.toFixed(1) : ''}</span></header>
         <div class="chips">${s.grades.map((g, gi) => chip(g, [idx.get(s), gi])).join('')}</div></article>`).join('') || `<p class="empty">${esc(t('no_grades'))}</p>`;
     };
     board();
@@ -659,6 +938,13 @@
     v.innerHTML = head(t('other_pages'), t('more'), '', false) +
       `<div class="links">${MORE.map(([p, et, en]) => `<a href="${ORIGIN}${p}?classic=1"><span>${esc(lang === 'et' ? et : en)}</span>${ic('out')}</a>`).join('')}</div><p class="note">${esc(t('more_note'))}</p>`;
   }
+
+  let dbSel = null;      // the daybook open in the page (its id), null = the daybook list
+  let dbFilter = '';     // the search box
+  let dbShowAll = false; // "Latest entries": show every day or only the newest few
+  let dbResolve = [];    // the daybooks already loaded, so an opened daybook can show its module and teachers
+  const dbData = () => (dbResolve.find(x => x.bySubject.has(dbSel?.id)) || null);
+  const dbNameOf = id => { const x = dbData()?.bySubject.get(id); return x ? x.name : ''; };
 
   /* ---------------- dialogs ---------------- */
   const sheet = inner => { const d = $('#sheet'); d.innerHTML = `<div class="sheet"><button class="icon-btn x" data-act="close" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${ic('x')}</button>${inner}</div>`; d.showModal(); };
@@ -714,19 +1000,29 @@
   function openPro(msg = '') {
     const top = `<p class="sub">${esc(t('pro_sub'))}</p><h3>${esc(t('pro_title'))}</h3><ul class="perks">${I18N[lang].perks.map(x => `<li>${ic('check')}${esc(x)}</li>`).join('')}</ul>`;
     const err = `<p class="err" role="alert">${esc(msg)}</p>`;
-    if (!acct) return sheet(top + `<p class="price">${esc(t('price'))}</p><form class="auth" data-act="auth"><input type="email" name="email" autocomplete="email" placeholder="${esc(t('email'))}" aria-label="${esc(t('email'))}" required><input type="password" name="password" autocomplete="current-password" minlength="8" placeholder="${esc(t('password'))}" aria-label="${esc(t('password'))}" required><div class="row2"><button class="btn primary" data-mode="login">${esc(t('login'))}</button><button type="submit" class="btn" data-mode="register">${esc(t('register'))}</button></div></form>${err}`);
+    host.querySelector('form.auth')?.remove();
+    if (!acct) { sheet(top + `<p class="price">${esc(t('price'))}</p><slot name="auth"></slot>${err}`); return authForm(); }
     const until = acct.until > 2e14 ? t('pro_forever') : I18N[lang].pro_until(fmt(new Date(acct.until), { day: 'numeric', month: 'long', year: 'numeric' }));
     sheet(top + `<div class="acct"><span>${esc(acct.email)}</span><button class="btn" data-act="logout">${esc(t('logout'))}</button></div>` + (isPro()
       ? `<p class="callout ok">${ic('check')}<span>${esc(until)}</span></p>${acct.paid ? `<button class="btn" data-act="portal">${esc(t('manage'))}</button>` : ''}`
       : `<p class="price">${esc(t('price'))}</p><div class="stack"><button class="btn primary buy" data-act="checkout">${esc(t('subscribe'))}</button><button class="btn" data-act="refreshme">${esc(t('paid_check'))}</button></div>`) + err);
   }
+  function authForm() {
+    const f = document.createElement('form');
+    f.className = 'auth'; f.slot = 'auth';
+    f.innerHTML = `<input type="email" id="tempo-email" name="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="${esc(t('email'))}" aria-label="${esc(t('email'))}" required><input type="password" id="tempo-password" name="password" autocomplete="current-password" minlength="8" placeholder="${esc(t('password'))}" aria-label="${esc(t('password'))}" required><div class="row2"><button class="primary" data-mode="login">${esc(t('login'))}</button><button type="submit" data-mode="register">${esc(t('register'))}</button></div>`;
+    f.addEventListener('submit', e => { e.preventDefault(); authSubmit(f, e.submitter?.dataset.mode === 'register' ? 'register' : 'login'); });
+    host.append(f);
+  }
   async function authSubmit(form, mode) {
     const email = form.email.value.trim(), password = form.password.value;
     if (!email || !password) return;
+    form.password.autocomplete = mode === 'register' ? 'new-password' : 'current-password'; // so the browser saves it as the right kind of login
     form.querySelectorAll('button').forEach(b => (b.disabled = true));
     const r = await ask({ type: 'api', path: '/' + mode, body: { email, password } });
     if (r.status !== 200) return openPro(t(r.status === 409 ? 'e_exists' : r.status === 400 ? (r.json?.error === 'email' ? 'e_email' : 'e_password') : r.status === 401 ? 'e_bad' : 'e_net'));
     acct = { ...r.json.me, at: Date.now() }; aset(acct);
+    form.remove(); // leaving the DOM after a good login is also what tells the browser to offer saving the password
     renderShell();
     if (!isPro()) openPro(); // signed in without Pro: go straight to the subscribe button
   }
@@ -743,10 +1039,55 @@
   function onFocus() { // coming back from the payment tab: pick up the new subscription without a click
     if (acct && !isPro() && $('#sheet')?.open) refreshMe().then(() => { if (isPro()) { renderShell(); openPro(); } });
   }
-  function openTeacherColor(n) {
-    const cur = teacherIdx(n);
-    sheet(`<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(n)}</h3><div class="swatches">${TPAL.map((h, i) => `<button class="swatch" data-act="setcolor" data-n="${esc(n)}" data-i="${i}" style="--h:${h}" aria-pressed="${i === cur}" aria-label="${esc(t('pick_color'))} ${i + 1}"></button>`).join('')}</div>`);
+  const recolor = () => { store.set('hcol3', hcol); view._draw ? view._draw() : route(); };
+  function openColor(key, label) {
+    const [cur, curK] = slot(key);
+    sheet(`<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(label)}</h3><div class="swatches">${TONES.flatMap(k => GRID.map(h => [h, k])).map(([h, k]) => `<button class="swatch" data-act="setcolor" data-key="${esc(key)}" data-h="${h}" data-k="${k}" style="--h:${h};--k:${k}" aria-pressed="${h === cur && k === curK}" aria-label="${esc(t('pick_color'))} ${h}"></button>`).join('')}</div><div class="wheel sc" style="--h:${cur}" role="slider" aria-label="${esc(t('pick_color'))}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="${cur}"><i class="knob"></i></div>`);
+    const w = $('#sheet .wheel');
+    const set = ev => { const r = w.getBoundingClientRect(); const h = Math.round(Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180 / Math.PI + 450) % 360; w.style.setProperty('--h', h); hcol[key] = [h, 1]; };
+    w.onpointerdown = ev => { w.setPointerCapture(ev.pointerId); set(ev); w.onpointermove = set; };
+    w.onpointerup = () => { w.onpointermove = null; recolor(); };
   }
+  // Lesson feedback on one entry (the portal's "Anna tunnile tagasisidet"): two short texts, saved with SAVE_LESSON_FEEDBACK.
+  // The entry is found again in the cached daybook response, so the form knows its K_lesson_id and shows what was already written.
+  async function openFeedback(daybookId, idx, date) {
+    let r;
+    try { r = await loadRecords(+daybookId); } catch { return; }
+    const e = r.entries.find(x => x.date === date)?.items[idx];
+    if (!e) return;
+    const id = e.raw?.K_lesson_id;
+    sheet(`<p class="sub">${esc(dbDay(date))}</p><h3>${esc(t('db_give'))}</h3>
+      <div class="fbdialog" data-db="${esc(daybookId)}" data-l="${esc(id)}" data-date="${esc(date)}" data-i="${idx}">
+        <label class="fbl"><span>${ic('check', 'xs')}${esc(t('db_good'))}</span><textarea name="good" rows="3" maxlength="2000">${esc(e.given.good)}</textarea></label>
+        <label class="fbl"><span>${ic('warn', 'xs')}${esc(t('db_bad'))}</span><textarea name="bad" rows="3" maxlength="2000">${esc(e.given.bad)}</textarea></label>
+        <p class="fberr err" role="alert"></p>
+        <div class="fbrow"><button class="btn" data-act="fbcancel">${esc(t('db_cancel'))}</button><button class="btn primary" data-act="fbsave">${ic('feedback')}${esc(t('db_send'))}</button></div>
+      </div>`);
+  }
+  async function saveFeedback(box) {
+    if (!box) return;
+    const [good, bad] = [...box.querySelectorAll('textarea')].map(x => x.value.trim());
+    const btn = box.querySelector('[data-act="fbsave"]');
+    btn.disabled = true;
+    try {
+      await api('save_lesson_feedback', { daybook_id: +box.dataset.db, K_lesson_id: box.dataset.l, lesson_feedback_good: good, lesson_feedback_bad: bad });
+    } catch (e) {
+      box.querySelector('.fberr').textContent = t('db_save_err');
+      btn.disabled = false;
+      return;
+    }
+    const id = +box.dataset.db, date = box.dataset.date, i = +box.dataset.i;
+    // a cached response can be a promise still in flight (an open that was cancelled), so wait for the resolved list
+    await loadRecords(id).catch(() => null);
+    // the portal's save reply does not echo the text back, so the entry that was just sent is updated in the cached response
+    // and shown; a reload fetches the server's own copy again (the next open of this daybook does).
+    const c = cache.get(`db${id}`);
+    const e = c?.d?.entries.find(x => x.date === date)?.items[i];
+    if (e) { e.given = { good, bad }; e.feedbackEnabled = true; }
+    $('#sheet').close();
+    if (dbSel?.id === id && c) drawDaybook(id, dbSel.name, c.d);
+  }
+
   function save(name, type, text) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
@@ -790,8 +1131,8 @@
       case 'refreshme': refreshMe().then(() => { if (isPro()) { renderShell(); openPro(); } else openPro(t('not_yet')); }); break;
       case 'settheme': setTheme(d.id); break;
       case 'colorby': if (d.k === 'teacher' && !isPro()) { openPro(); break; } store.set('colorby', d.k); view._draw ? view._draw() : route(); break;
-      case 'tcolor': openTeacherColor(d.n); break;
-      case 'setcolor': tmap[d.n] = +d.i; store.set('tcol', tmap); $('#sheet').close(); view._draw ? view._draw() : route(); break;
+      case 'color': openColor(d.key, d.label); break;
+      case 'setcolor': hcol[d.key] = [+d.h, +d.k]; $('#sheet').close(); recolor(); break;
       case 'fav': { const f = favs(), k = f.findIndex(x => x.type === planTarget.type && x.id === planTarget.id); if (k < 0) f.push({ type: planTarget.type, id: planTarget.id, name: planTarget.name }); else f.splice(k, 1); store.set('favs', f); view._draw(); break; }
       case 'csv': view._csv(); break;
       case 'ics': exportIcs(view._events()); break;
@@ -805,15 +1146,24 @@
       case 'target': planTarget = { type: d.type, id: +d.id, name: d.name }; $('#sheet').close(); current === 'week' ? view._retarget() : (location.hash = '#/week'); break;
       case 'mine': planTarget = ownTarget(); view._retarget(); break;
       case 'hwkind': view._hw(d.k); break;
+      case 'db': openDaybook(+d.id, d.name || ''); break;
+      case 'dblist': dbSel = null; location.hash = '#/daybooks'; break;
+      case 'dball': dbShowAll = !dbShowAll; { const d = dbData(); if (d) drawDaybookList(view, d); } break;
+      case 'feedback': openFeedback(d.db, +d.i, d.date); break;
+      case 'fbsave': saveFeedback(el.closest('.fbdialog')); break;
+      case 'fbcancel': el.closest('dialog')?.close(); break;
       case 'place': view._place(+d.i); break;
       case 'grade': openGrade(+d.s, +d.g); break;
-      case 'raw': { const key = { today: 'plan', week: 'plan', grades: 'current_grades_data', homework: 'homework_data', absences: 'absences_data', menu: 'get_food_menu' }[current]; sheet(`<p class="sub">${esc(t('wrong'))}</p><h3>${esc(t('raw'))}</h3><pre>${esc(JSON.stringify(raw[key] ?? null, null, 1).slice(0, 20000))}</pre>`); break; }
+      case 'raw': { const key = { today: 'plan', week: 'plan', daybooks: 'get_daybooks_data', grades: 'current_grades_data', homework: 'homework_data', absences: 'absences_data', menu: 'get_food_menu' }[current]; sheet(`<p class="sub">${esc(t('wrong'))}</p><h3>${esc(t('raw'))}</h3><pre>${esc(JSON.stringify(raw[key] ?? null, null, 1).slice(0, 20000))}</pre>`); break; }
       case 'done': {
         const s = doneSet(); s.has(d.k) ? s.delete(d.k) : s.add(d.k); store.set('done', [...s]); view._redraw(); break;
       }
     }
   }
-  function onChange(e) { if (e.target.dataset.act === 'gsort') view._gsort(e.target.value); }
+  function onChange(e) {
+    if (e.target.dataset.act === 'gsort') view._gsort(e.target.value);
+    if (e.target.dataset.act === 'dbfilter') { dbFilter = e.target.value; dbFilterRows(view); }
+  }
 
   function onKey(e) {
     if (!shadow) return;
@@ -829,7 +1179,7 @@
     const f = shadow.activeElement;
     if ((e.key === 'Enter' || e.key === ' ') && f?.matches?.('[role=button]')) { e.preventDefault(); f.click(); return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^[1-7]$/.test(e.key)) location.hash = '#/' + NAV[+e.key - 1];
+    if (/^[1-9]$/.test(e.key) && NAV[+e.key - 1]) location.hash = '#/' + NAV[+e.key - 1];
     else if (e.key === '/') { e.preventDefault(); openPalette(); }
   }
 
