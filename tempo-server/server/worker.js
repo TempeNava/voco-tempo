@@ -1,6 +1,6 @@
 /* Tempo accounts + yearly Pro billing. Cloudflare Worker + D1.
  * vars:    POLAR_PRODUCT_ID, ADMIN_EMAILS (comma list), POLAR_API (default https://api.polar.sh/v1), SUCCESS_URL (optional)
- * secrets: POLAR_TOKEN (organization access token), POLAR_WEBHOOK_SECRET
+ * secrets: POLAR_TOKEN (organization access token), POLAR_WEBHOOK_SECRET, SIGNING_KEY
  * Pro = max(users.paid_until [set by Polar webhook], grants.until [set by an admin]). */
 const FOREVER = 253402300799000; // year 9999
 const DAY = 864e5;
@@ -9,8 +9,28 @@ const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: 
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const rand = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)); // Decoder used by verifyHook
 const norm = e => String(e || '').trim().toLowerCase();
+
+const bufToB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let signingKey;
+
+async function entitlement(env, user, iid) {
+  if (!/^[\w-]{8,64}$/.test(iid ?? '')) throw new Response('bad install id', { status: 400 });
+  signingKey ??= await crypto.subtle.importKey('pkcs8', unb64(env.SIGNING_KEY), 'Ed25519', false, ['sign']);
+  const g = await env.DB.prepare('SELECT until FROM grants WHERE email = ?').bind(user.email).first();
+  const until = Math.max(user.paid_until || 0, g?.until || 0);
+  const data = JSON.stringify({
+    email: user.email,
+    until,
+    paid: (user.paid_until || 0) > Date.now(),
+    exp: Date.now() + 3 * 864e5,
+    iid,
+  });
+  const sig = await crypto.subtle.sign('Ed25519', signingKey, enc.encode(data));
+  return { data, sig: bufToB64(sig) };
+}
 
 async function hashPw(pw, salt) {
   const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
@@ -119,16 +139,31 @@ export default {
           const id = rand(8), salt = rand(16);
           try { await env.DB.prepare('INSERT INTO users (id, email, hash, salt, created) VALUES (?,?,?,?,?)').bind(id, email, await hashPw(pw, salt), salt, Date.now()).run(); }
           catch { return J({ error: 'exists' }, 409); }
-          return J({ token: await newSession(env, id), me: await me(env, { id, email, paid_until: 0 }) });
+          const newUser = { id, email, paid_until: 0 };
+          return J({
+            token: await newSession(env, id),
+            me: await me(env, newUser),
+            entitlement: await entitlement(env, newUser, b.iid),
+          });
         }
         const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
         if (!u || (await hashPw(pw, u.salt)) !== u.hash) return J({ error: 'bad' }, 401);
-        return J({ token: await newSession(env, u.id), me: await me(env, u) });
+        return J({
+          token: await newSession(env, u.id),
+          me: await me(env, u),
+          entitlement: await entitlement(env, u, b.iid),
+        });
       }
 
       const u = await authed(req, env);
       if (!u) return J({ error: 'auth' }, 401);
-      if (path === '/me') return J(await me(env, u));
+      if (path === '/me') {
+        const b = await req.json().catch(() => ({}));
+        return J({
+          ...(await me(env, u)),
+          entitlement: await entitlement(env, u, b.iid),
+        });
+      }
       if (path === '/logout') { await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run(); return J({ ok: true }); }
       if (path === '/checkout') {
         if ((u.paid_until || 0) > Date.now()) return J({ error: 'already' }, 409);
@@ -142,6 +177,7 @@ export default {
       if (path.startsWith('/admin/')) return isAdmin(env, u) ? await admin(path, req, env, u) : J({ error: 'forbidden' }, 403);
       return J({ error: 'not found' }, 404);
     } catch (e) {
+      if (e instanceof Response) return e;
       return J({ error: 'server' }, 500);
     }
   },
