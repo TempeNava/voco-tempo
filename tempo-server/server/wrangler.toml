@@ -1,0 +1,13 @@
+name = "tempo-api"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+POLAR_PRODUCT_ID = "92ca3c67-eb4c-4484-9b33-459cc1dc42fd"
+ADMIN_EMAILS = "mihkelellik@gmail.com"          # comma separated; these accounts can open /admin
+POLAR_API = "https://api.polar.sh/v1"  # switch to https://api.polar.sh/v1 when going live
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tempo"
+database_id = "ebda0178-3dc6-41b5-9522-baccdd4970fe"

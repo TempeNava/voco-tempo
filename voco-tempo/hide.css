@@ -1,0 +1,4 @@
+/* Hides the original Vue app while Tempo is active. Removed by content.js if login check fails. */
+html.tempo-on #app { display: none !important; }
+html.tempo-on, html.tempo-on body { background: #f2f5f3 !important; margin: 0 !important; }
+@media (prefers-color-scheme: dark) { html.tempo-on, html.tempo-on body { background: #0e1512 !important; } }

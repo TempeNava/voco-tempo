@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Tempo for VOCO Õpilane",
+  "version": "2.0.0",
+  "description": "A fast, clean timetable, grades and homework front-end for the VOCO student portal (unofficial). Free core, Pro for €5 a year.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://opilane.siseveeb.voco.ee/*"
+      ],
+      "css": [
+        "hide.css"
+      ],
+      "js": [
+        "style.js",
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://tempo-api.naabs.workers.dev/*"
+  ]
+}
