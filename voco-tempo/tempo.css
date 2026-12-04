@@ -2236,3 +2236,11 @@ dialog::backdrop {
 .rows li[data-act]:hover {
   background: var(--pri-soft);
 }
+
+.db-recent small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+}

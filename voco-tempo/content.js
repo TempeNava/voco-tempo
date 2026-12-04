@@ -370,6 +370,7 @@
       refresh: 'Värskenda',
       raw: 'Toorandmed',
       no_data: 'Andmeid pole.',
+      open_link: 'Ava link',
       no_menu: 'Menüü pole saadaval.',
       cats: {
         P: 'Pearoad',
@@ -573,6 +574,7 @@
       refresh: 'Refresh',
       raw: 'Raw data',
       no_data: 'No data.',
+      open_link: 'Open link',
       no_menu: 'Menu is not available.',
       cats: {
         P: 'Mains',
@@ -771,6 +773,30 @@
     [...new DOMParser().parseFromString(String(v ?? ''), 'text/html').body.querySelectorAll('a[href]')]
       .map(a => ({ url: a.getAttribute('href'), name: a.textContent.trim() || a.getAttribute('href') }))
       .filter(l => /^https?:/i.test(l.url));
+  // The portal writes "##_0", "##_1" ... into a text where a link icon belongs and keeps the addresses in a separate list on the
+  // same record. Which field holds that list is not documented, so take every web address outside the description, preferring
+  // fields that look like link lists.
+  const PLACEHOLDER = /##_(\d+)/g;
+  const placeholderUrls = record => {
+    const found = [];
+    const walk = (value, key) => {
+      if (typeof value === 'string') {
+        if (/^https?:\/\//i.test(value.trim())) found.push({ key, url: value.trim() });
+      } else if (value && typeof value === 'object') {
+        Object.entries(value).forEach(([k, v]) => walk(v, Array.isArray(value) ? key : k));
+      }
+    };
+    Object.entries(record ?? {}).forEach(([k, v]) => k !== 'description' && walk(v, k));
+    const linkLike = found.filter(f => /link|url|href|file|attach/i.test(f.key));
+    return [...new Set((linkLike.length ? linkLike : found).map(f => f.url))];
+  };
+  // Escaped text with each placeholder turned into a link icon; a placeholder without an address is dropped.
+  const linkedText = (text, urls) =>
+    esc(text).replace(PLACEHOLDER, (_, i) =>
+      urls[i]
+        ? ` <a class="lnk inline-link" href="${esc(urls[i])}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t('open_link'))}">${ic('out', 'xs')}</a>`
+        : '',
+    );
   const dbEntry = (e, date) => ({
     date,
     teacher: txt(e?.teacher),
@@ -783,6 +809,7 @@
     topics: txt(e?.lesson_topics),
     absence: txt(e?.absence),
     links: links(e?.description),
+    urls: placeholderUrls(e).length ? placeholderUrls(e) : links(e?.description).map(l => l.url),
     feedbackEnabled: !!e?.feedback_enabled,
     given: { good: txt(e?.lesson_feedback?.lesson_feedback_good), bad: txt(e?.lesson_feedback?.lesson_feedback_bad) },
     raw: e,
@@ -1611,13 +1638,13 @@
   const dbEntryHtml = (e, { records = false } = {}) => {
     const rows = [
       e.content
-        ? `<div class="dbe"><b>${esc(t('db_content'))}</b><p>${esc(e.content)}</p>${e.links.length ? `<p class="db-links">${e.links.map(l => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)} ${ic('out', 'xs')}</a>`).join('')}</p>` : ''}</div>`
+        ? `<div class="dbe"><b>${esc(t('db_content'))}</b><p>${linkedText(e.content, e.urls)}</p>${e.links.length ? `<p class="db-links">${e.links.map(l => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)} ${ic('out', 'xs')}</a>`).join('')}</p>` : ''}</div>`
         : '',
       e.grades.length
         ? `<div class="dbe"><b>${esc(t('db_grades'))}</b><p class="gchips">${e.grades.map(dbGrade).join('')}</p></div>`
         : '',
       e.homework
-        ? `<div class="dbe"><b>${esc(t('db_hw'))}</b>${e.hwUntil ? `<span class="tag">${ic('calendar')}${esc(e.hwUntil)}</span>` : ''}<p>${esc(e.homework)}</p></div>`
+        ? `<div class="dbe"><b>${esc(t('db_hw'))}</b>${e.hwUntil ? `<span class="tag">${ic('calendar')}${esc(e.hwUntil)}</span>` : ''}<p>${linkedText(e.homework, e.urls)}</p></div>`
         : '',
       e.feedback ? `<div class="dbe"><b>${esc(t('db_feedback'))}</b><p>${esc(e.feedback)}</p></div>` : '',
       e.notes ? `<div class="dbe"><b>${esc(t('db_notes'))}</b><p>${esc(e.notes)}</p></div>` : '',
@@ -1678,7 +1705,7 @@
           : `<p class="empty">${esc(t('db_none'))}</p>`
       }</section>` +
       (recent.length
-        ? `<section class="dbsec db-recent"><h2>${ic('list')}${esc(t('db_last'))}</h2><ul class="rows">${recent.map(e => `<li data-act="db" data-id="${esc(e.id)}" data-name="${esc(e.name)}"><i class="dot sc" style="${hue(e.name)}"></i><span class="grow"><b>${esc(e.name)}</b><small>${esc([dbShort(e.date), e.teacher, e.content.slice(0, 90)].filter(Boolean).join(' · '))}</small></span>${e.grades.map(g => `<span class="tag ${g.neg ? 'bad' : ''}">${esc(g.grade)}</span>`).join('')}</li>`).join('')}</ul></section>`
+        ? `<section class="dbsec db-recent"><h2>${ic('list')}${esc(t('db_last'))}</h2><ul class="rows">${recent.map(e => `<li data-act="db" data-id="${esc(e.id)}" data-name="${esc(e.name)}"><i class="dot sc" style="${hue(e.name)}"></i><span class="grow"><b>${esc(e.name)}</b><small>${[esc([dbShort(e.date), e.teacher].filter(Boolean).join(' · ')), linkedText(e.content, e.urls)].filter(Boolean).join(' · ')}</small></span>${e.grades.map(g => `<span class="tag ${g.neg ? 'bad' : ''}">${esc(g.grade)}</span>`).join('')}</li>`).join('')}</ul></section>`
         : '') +
       (d.debts.length
         ? `<section class="dbsec db-debts"><h2>${ic('warn')}${esc(t('db_neg'))}<span class="pill bad">${neg}</span></h2><ul class="dblist">${d.debts.map(g => (g.module ? `<li class="dbgroup"><h3>${ic('books', 'xs')}${esc(g.module)}</h3><ul>${g.items.map(row)}</ul></li>` : g.items.map(row))).join('')}</ul></section>`
@@ -2290,6 +2317,7 @@
   }
 
   function onClick(e) {
+    if (e.target.closest('a.lnk')) return; // a link inside a clickable row opens its own address, not the row
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const d = el.dataset;
