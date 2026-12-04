@@ -358,6 +358,7 @@
       no_teacher: 'Õpetajata',
       pick_color: 'Vali värv',
       color_reset: 'Lähtesta',
+      color_reset_all: 'Lähtesta kõik',
       color_random: 'Juhuslik',
       color_hint: 'Toon ja küllastus järgivad su valikut, heledus kohandub teemaga, et tekst jääks loetavaks.',
       fav_add: 'Lisa lemmikuks',
@@ -565,6 +566,7 @@
       no_teacher: 'No teacher',
       pick_color: 'Pick a colour',
       color_reset: 'Reset',
+      color_reset_all: 'Reset all',
       color_random: 'Random',
       color_hint: 'Hue and saturation follow your pick; lightness adapts to the theme so text stays readable.',
       fav_add: 'Add to favourites',
@@ -2198,7 +2200,7 @@
     sheet(
       `<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(label)}</h3><div class="swatches">${swatches}</div>
       <div class="wheel" role="slider" aria-label="${esc(t('pick_color'))}" aria-valuemin="0" aria-valuemax="359"><i class="knob"></i></div>
-      <div class="hexrow"><i class="preview"></i><input class="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex"><button class="btn" data-act="resetcolor" ${keyAttrs}>${esc(t('color_reset'))}</button><button class="btn" data-act="randomcolor" ${keyAttrs}>${esc(t('color_random'))}</button></div>
+      <div class="hexrow"><i class="preview"></i><input class="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex"><button class="btn" data-act="resetcolor" ${keyAttrs}>${esc(t('color_reset'))}</button><button class="btn" data-act="randomcolor" ${keyAttrs}>${esc(t('color_random'))}</button><button class="btn" data-act="resetall" ${keyAttrs}>${esc(t('color_reset_all'))}</button></div>
       <p class="sub hint">${esc(t('color_hint'))}</p>`,
     );
     const wheel = $('#sheet .wheel');
@@ -2435,6 +2437,11 @@
         break;
       case 'resetcolor':
         delete hcol[d.key];
+        recolor();
+        openColor(d.key, d.label);
+        break;
+      case 'resetall':
+        hcol = {};
         recolor();
         openColor(d.key, d.label);
         break;
