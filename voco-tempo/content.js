@@ -1139,6 +1139,7 @@
 #tempo-host form.auth :focus-visible{outline:3px solid var(--pri);outline-offset:2px}`;
     host.append(lf);
     document.body.appendChild(host);
+    root.addEventListener('pointerdown', e => (pressedOnBackdrop = e.target instanceof HTMLDialogElement));
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
     root.addEventListener('submit', e => e.preventDefault());
@@ -2316,7 +2317,18 @@
     location.reload();
   }
 
+  // A click on a modal's dimmed backdrop lands on the <dialog> itself, outside its box: close it (palette and every sheet).
+  let pressedOnBackdrop = false;
+  function closeOnBackdrop(e) {
+    const dialog = e.target;
+    if (!(dialog instanceof HTMLDialogElement) || !pressedOnBackdrop) return false;
+    const box = dialog.getBoundingClientRect();
+    const outside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    if (outside) dialog.close();
+    return outside;
+  }
   function onClick(e) {
+    if (closeOnBackdrop(e)) return;
     if (e.target.closest('a.lnk')) return; // a link inside a clickable row opens its own address, not the row
     const el = e.target.closest('[data-act]');
     if (!el) return;
