@@ -357,6 +357,9 @@
       by_teacher: 'Õpetaja järgi',
       no_teacher: 'Õpetajata',
       pick_color: 'Vali värv',
+      color_reset: 'Lähtesta',
+      color_random: 'Juhuslik',
+      color_hint: 'Toon ja küllastus järgivad su valikut, heledus kohandub teemaga, et tekst jääks loetavaks.',
       fav_add: 'Lisa lemmikuks',
       fav_del: 'Eemalda lemmikutest',
       csv: 'Ekspordi CSV',
@@ -561,6 +564,9 @@
       by_teacher: 'By teacher',
       no_teacher: 'No teacher',
       pick_color: 'Pick a colour',
+      color_reset: 'Reset',
+      color_random: 'Random',
+      color_hint: 'Hue and saturation follow your pick; lightness adapts to the theme so text stays readable.',
       fav_add: 'Add to favourites',
       fav_del: 'Remove from favourites',
       csv: 'Export CSV',
@@ -1924,7 +1930,7 @@
   const sheet = inner => {
     const d = $('#sheet');
     d.innerHTML = `<div class="sheet"><button class="icon-btn x" data-act="close" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${ic('x')}</button>${inner}</div>`;
-    d.showModal();
+    if (!d.open) d.showModal();
   };
   async function openGrade(si, gi) {
     const s = (await loadGrades())[si],
@@ -2158,39 +2164,87 @@
     store.set('hcol3', hcol);
     view._draw ? view._draw() : route();
   };
+  // A colour is stored as hue + saturation; lightness comes from the theme (see --c-l), so any picked colour stays readable.
+  const SAT_BASE = 60; // saturation (%) that k = 1 stands for in the CSS
+  const hueSatToHex = (h, s) => {
+    const a = (s / 100) * 0.5; // HSL at 50 % lightness
+    const channel = n => {
+      const k = (n + h / 30) % 12;
+      const v = 0.5 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(v * 255)
+        .toString(16)
+        .padStart(2, '0');
+    };
+    return `#${channel(0)}${channel(8)}${channel(4)}`;
+  };
+  const hexToHueSat = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    const sat = d === 0 ? 0 : d / (1 - Math.abs(max + min - 1));
+    const sector = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [Math.round(sector * 60) % 360, Math.round(sat * 100)];
+  };
   function openColor(key, label) {
     const [cur, curK] = slot(key);
-    sheet(
-      `<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(label)}</h3><div class="swatches">${TONES.flatMap(k =>
-        GRID.map(h => [h, k]),
+    const swatches = TONES.flatMap(k => GRID.map(h => [h, k]))
+      .map(
+        ([h, k]) =>
+          `<button class="swatch" data-act="setcolor" data-key="${esc(key)}" data-h="${h}" data-k="${k}" style="--h:${h};--k:${k}" aria-pressed="${h === cur && k === curK}" aria-label="${esc(t('pick_color'))} ${h}"></button>`,
       )
-        .map(
-          ([h, k]) =>
-            `<button class="swatch" data-act="setcolor" data-key="${esc(key)}" data-h="${h}" data-k="${k}" style="--h:${h};--k:${k}" aria-pressed="${h === cur && k === curK}" aria-label="${esc(t('pick_color'))} ${h}"></button>`,
-        )
-        .join(
-          '',
-        )}</div><div class="wheel sc" style="--h:${cur}" role="slider" aria-label="${esc(t('pick_color'))}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="${cur}"><i class="knob"></i></div>`,
+      .join('');
+    const keyAttrs = `data-key="${esc(key)}" data-label="${esc(label)}"`;
+    sheet(
+      `<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(label)}</h3><div class="swatches">${swatches}</div>
+      <div class="wheel" role="slider" aria-label="${esc(t('pick_color'))}" aria-valuemin="0" aria-valuemax="359"><i class="knob"></i></div>
+      <div class="hexrow"><i class="preview"></i><input class="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex"><button class="btn" data-act="resetcolor" ${keyAttrs}>${esc(t('color_reset'))}</button><button class="btn" data-act="randomcolor" ${keyAttrs}>${esc(t('color_random'))}</button></div>
+      <p class="sub hint">${esc(t('color_hint'))}</p>`,
     );
-    const w = $('#sheet .wheel');
-    const set = ev => {
-      const r = w.getBoundingClientRect();
-      const h =
-        Math.round(
-          (Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180) / Math.PI + 450,
-        ) % 360;
-      w.style.setProperty('--h', h);
-      hcol[key] = [h, 1];
+    const wheel = $('#sheet .wheel');
+    const preview = $('#sheet .preview');
+    const hex = $('#sheet .hex');
+    const show = (h, k) => {
+      const sat = Math.min(100, k * SAT_BASE);
+      const angle = (h * Math.PI) / 180;
+      wheel.style.setProperty('--h', h);
+      wheel.setAttribute('aria-valuenow', h);
+      wheel.querySelector('.knob').style.left = `${50 + (sat / 2) * Math.sin(angle)}%`;
+      wheel.querySelector('.knob').style.top = `${50 - (sat / 2) * Math.cos(angle)}%`;
+      preview.style.cssText = `--h:${h};--k:${k}`;
+      hex.value = hueSatToHex(h, sat);
     };
-    w.onpointerdown = ev => {
-      w.setPointerCapture(ev.pointerId);
-      set(ev);
-      w.onpointermove = set;
+    const choose = (h, k) => {
+      hcol[key] = [h, k];
+      show(h, k);
     };
-    w.onpointerup = () => {
-      w.onpointermove = null;
+    const fromPointer = ev => {
+      const box = wheel.getBoundingClientRect();
+      const dx = ev.clientX - box.left - box.width / 2;
+      const dy = ev.clientY - box.top - box.height / 2;
+      const h = Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 450) % 360;
+      const sat = Math.min(1, Math.hypot(dx, dy) / (box.width / 2)) * 100;
+      choose(h, +(sat / SAT_BASE).toFixed(2));
+    };
+    wheel.onpointerdown = ev => {
+      wheel.setPointerCapture(ev.pointerId);
+      fromPointer(ev);
+      wheel.onpointermove = fromPointer;
+    };
+    wheel.onpointerup = () => {
+      wheel.onpointermove = null;
       recolor();
     };
+    hex.oninput = () => {
+      const typed = hex.value.trim().replace(/^#?/, '#');
+      if (!/^#[0-9a-f]{6}$/i.test(typed)) return;
+      const [h, sat] = hexToHueSat(typed);
+      hcol[key] = [h, +(sat / SAT_BASE).toFixed(2)];
+      show(h, hcol[key][1]);
+      recolor();
+      hex.value = typed; // keep what was typed instead of the rounded round-trip
+    };
+    show(cur, curK);
   }
   // Lesson feedback on one entry (the portal's "Anna tunnile tagasisidet"): two short texts, saved with SAVE_LESSON_FEEDBACK.
   // The entry is found again in the cached daybook response, so the form knows its K_lesson_id and shows what was already written.
@@ -2377,6 +2431,16 @@
         view._draw ? view._draw() : route();
         break;
       case 'color':
+        openColor(d.key, d.label);
+        break;
+      case 'resetcolor':
+        delete hcol[d.key];
+        recolor();
+        openColor(d.key, d.label);
+        break;
+      case 'randomcolor':
+        hcol[d.key] = [Math.floor(Math.random() * 360), +((45 + Math.random() * 45) / SAT_BASE).toFixed(2)];
+        recolor();
         openColor(d.key, d.label);
         break;
       case 'setcolor':

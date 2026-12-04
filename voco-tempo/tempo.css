@@ -2190,45 +2190,67 @@ dialog::backdrop {
 .ev.short .tag.lunch {
   display: none;
 }
-/* colour wheel */
+/* colour wheel: hue around, saturation outwards */
 .wheel {
   position: relative;
   width: 200px;
   height: 200px;
-  margin: 20px auto 4px;
+  margin: 20px auto 12px;
   border-radius: 50%;
-  cursor: pointer;
+  cursor: crosshair;
   touch-action: none;
-  background: conic-gradient(
-    hsl(0 60% var(--c-l)),
-    hsl(60 60% var(--c-l)),
-    hsl(120 60% var(--c-l)),
-    hsl(180 60% var(--c-l)),
-    hsl(240 60% var(--c-l)),
-    hsl(300 60% var(--c-l)),
-    hsl(360 60% var(--c-l))
-  );
-}
-.wheel::after {
-  content: "";
-  position: absolute;
-  inset: 32%;
-  border-radius: 50%;
-  background: hsl(var(--h) 60% var(--c-l));
-  box-shadow: 0 0 0 4px var(--card);
+  background:
+    radial-gradient(circle closest-side, hsl(0 0% 50%), hsl(0 0% 50% / 0)),
+    conic-gradient(
+      hsl(0 100% 50%),
+      hsl(60 100% 50%),
+      hsl(120 100% 50%),
+      hsl(180 100% 50%),
+      hsl(240 100% 50%),
+      hsl(300 100% 50%),
+      hsl(360 100% 50%)
+    );
 }
 .wheel .knob {
   position: absolute;
-  left: 50%;
-  top: 50%;
   width: 22px;
   height: 22px;
-  margin: -11px;
   border-radius: 50%;
   border: 3px solid #fff;
   box-shadow: 0 0 0 2px #000;
-  transform: rotate(calc(var(--h) * 1deg)) translateY(-90px);
+  transform: translate(-50%, -50%);
   pointer-events: none;
+}
+.hexrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.hexrow .preview {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 12px;
+  background: hsl(var(--h) calc(var(--k, 1) * 60%) var(--c-l));
+}
+.hexrow .hex {
+  width: 6.5em;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    600 16px ui-monospace,
+    monospace;
+  text-transform: uppercase;
+}
+.hint {
+  margin-top: 12px;
+  text-align: center;
 }
 .rows li[data-act] {
   cursor: pointer;
