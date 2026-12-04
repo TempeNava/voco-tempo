@@ -25,7 +25,7 @@ with a different interface. It uses the same backend and your existing login; no
 ## Free and Pro (2.0)
 Free: today's lessons, week view, daybooks, homework, grades, absence totals, light theme.
 **Pro, €5 a year, tied to a Tempo account:** dark / black / two high-contrast themes, timetable coloured **by teacher** (colours assigned automatically to whoever appears, any erialad, and editable), favourite timetables, next-lesson countdown, due-soon homework and latest grades on Today, grade statistics + CSV export, absences by subject with %, calendar export (.ics), Ctrl+K search.
-The server side (accounts, Polar billing, admin page for free Pro) is in `server/`; see `server/SETUP.md`.
+The server side (accounts, Polar billing, signed Pro statement, admin route for free Pro) is in `tempo-server/server/`; see its `SETUP.md`.
 
 Pages that are forms (applications, documents, subsidies, my data, …) open in the original portal from **More**
 (`?classic=1`, a "← Tempo" button brings you back). **Classic** in the sidebar turns Tempo off for the tab.

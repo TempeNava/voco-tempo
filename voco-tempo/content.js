@@ -357,6 +357,10 @@
       by_teacher: 'Õpetaja järgi',
       no_teacher: 'Õpetajata',
       pick_color: 'Vali värv',
+      color_reset: 'Lähtesta',
+      color_reset_all: 'Lähtesta kõik',
+      color_random: 'Juhuslik',
+      color_hint: 'Toon ja küllastus järgivad su valikut, heledus kohandub teemaga, et tekst jääks loetavaks.',
       fav_add: 'Lisa lemmikuks',
       fav_del: 'Eemalda lemmikutest',
       csv: 'Ekspordi CSV',
@@ -370,6 +374,7 @@
       refresh: 'Värskenda',
       raw: 'Toorandmed',
       no_data: 'Andmeid pole.',
+      open_link: 'Ava link',
       no_menu: 'Menüü pole saadaval.',
       cats: {
         P: 'Pearoad',
@@ -560,6 +565,10 @@
       by_teacher: 'By teacher',
       no_teacher: 'No teacher',
       pick_color: 'Pick a colour',
+      color_reset: 'Reset',
+      color_reset_all: 'Reset all',
+      color_random: 'Random',
+      color_hint: 'Hue and saturation follow your pick; lightness adapts to the theme so text stays readable.',
       fav_add: 'Add to favourites',
       fav_del: 'Remove from favourites',
       csv: 'Export CSV',
@@ -573,6 +582,7 @@
       refresh: 'Refresh',
       raw: 'Raw data',
       no_data: 'No data.',
+      open_link: 'Open link',
       no_menu: 'Menu is not available.',
       cats: {
         P: 'Mains',
@@ -771,6 +781,30 @@
     [...new DOMParser().parseFromString(String(v ?? ''), 'text/html').body.querySelectorAll('a[href]')]
       .map(a => ({ url: a.getAttribute('href'), name: a.textContent.trim() || a.getAttribute('href') }))
       .filter(l => /^https?:/i.test(l.url));
+  // The portal writes "##_0", "##_1" ... into a text where a link icon belongs and keeps the addresses in a separate list on the
+  // same record. Which field holds that list is not documented, so take every web address outside the description, preferring
+  // fields that look like link lists.
+  const PLACEHOLDER = /##_(\d+)/g;
+  const placeholderUrls = record => {
+    const found = [];
+    const walk = (value, key) => {
+      if (typeof value === 'string') {
+        if (/^https?:\/\//i.test(value.trim())) found.push({ key, url: value.trim() });
+      } else if (value && typeof value === 'object') {
+        Object.entries(value).forEach(([k, v]) => walk(v, Array.isArray(value) ? key : k));
+      }
+    };
+    Object.entries(record ?? {}).forEach(([k, v]) => k !== 'description' && walk(v, k));
+    const linkLike = found.filter(f => /link|url|href|file|attach/i.test(f.key));
+    return [...new Set((linkLike.length ? linkLike : found).map(f => f.url))];
+  };
+  // Escaped text with each placeholder turned into a link icon; a placeholder without an address is dropped.
+  const linkedText = (text, urls) =>
+    esc(text).replace(PLACEHOLDER, (_, i) =>
+      urls[i]
+        ? ` <a class="lnk inline-link" href="${esc(urls[i])}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t('open_link'))}">${ic('out', 'xs')}</a>`
+        : '',
+    );
   const dbEntry = (e, date) => ({
     date,
     teacher: txt(e?.teacher),
@@ -783,6 +817,7 @@
     topics: txt(e?.lesson_topics),
     absence: txt(e?.absence),
     links: links(e?.description),
+    urls: placeholderUrls(e).length ? placeholderUrls(e) : links(e?.description).map(l => l.url),
     feedbackEnabled: !!e?.feedback_enabled,
     given: { good: txt(e?.lesson_feedback?.lesson_feedback_good), bad: txt(e?.lesson_feedback?.lesson_feedback_bad) },
     raw: e,
@@ -1112,6 +1147,7 @@
 #tempo-host form.auth :focus-visible{outline:3px solid var(--pri);outline-offset:2px}`;
     host.append(lf);
     document.body.appendChild(host);
+    root.addEventListener('pointerdown', e => (pressedOnBackdrop = e.target instanceof HTMLDialogElement));
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
     root.addEventListener('submit', e => e.preventDefault());
@@ -1611,13 +1647,13 @@
   const dbEntryHtml = (e, { records = false } = {}) => {
     const rows = [
       e.content
-        ? `<div class="dbe"><b>${esc(t('db_content'))}</b><p>${esc(e.content)}</p>${e.links.length ? `<p class="db-links">${e.links.map(l => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)} ${ic('out', 'xs')}</a>`).join('')}</p>` : ''}</div>`
+        ? `<div class="dbe"><b>${esc(t('db_content'))}</b><p>${linkedText(e.content, e.urls)}</p>${e.links.length ? `<p class="db-links">${e.links.map(l => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)} ${ic('out', 'xs')}</a>`).join('')}</p>` : ''}</div>`
         : '',
       e.grades.length
         ? `<div class="dbe"><b>${esc(t('db_grades'))}</b><p class="gchips">${e.grades.map(dbGrade).join('')}</p></div>`
         : '',
       e.homework
-        ? `<div class="dbe"><b>${esc(t('db_hw'))}</b>${e.hwUntil ? `<span class="tag">${ic('calendar')}${esc(e.hwUntil)}</span>` : ''}<p>${esc(e.homework)}</p></div>`
+        ? `<div class="dbe"><b>${esc(t('db_hw'))}</b>${e.hwUntil ? `<span class="tag">${ic('calendar')}${esc(e.hwUntil)}</span>` : ''}<p>${linkedText(e.homework, e.urls)}</p></div>`
         : '',
       e.feedback ? `<div class="dbe"><b>${esc(t('db_feedback'))}</b><p>${esc(e.feedback)}</p></div>` : '',
       e.notes ? `<div class="dbe"><b>${esc(t('db_notes'))}</b><p>${esc(e.notes)}</p></div>` : '',
@@ -1678,7 +1714,7 @@
           : `<p class="empty">${esc(t('db_none'))}</p>`
       }</section>` +
       (recent.length
-        ? `<section class="dbsec db-recent"><h2>${ic('list')}${esc(t('db_last'))}</h2><ul class="rows">${recent.map(e => `<li data-act="db" data-id="${esc(e.id)}" data-name="${esc(e.name)}"><i class="dot sc" style="${hue(e.name)}"></i><span class="grow"><b>${esc(e.name)}</b><small>${esc([dbShort(e.date), e.teacher, e.content.slice(0, 90)].filter(Boolean).join(' · '))}</small></span>${e.grades.map(g => `<span class="tag ${g.neg ? 'bad' : ''}">${esc(g.grade)}</span>`).join('')}</li>`).join('')}</ul></section>`
+        ? `<section class="dbsec db-recent"><h2>${ic('list')}${esc(t('db_last'))}</h2><ul class="rows">${recent.map(e => `<li data-act="db" data-id="${esc(e.id)}" data-name="${esc(e.name)}"><i class="dot sc" style="${hue(e.name)}"></i><span class="grow"><b>${esc(e.name)}</b><small>${[esc([dbShort(e.date), e.teacher].filter(Boolean).join(' · ')), linkedText(e.content, e.urls)].filter(Boolean).join(' · ')}</small></span>${e.grades.map(g => `<span class="tag ${g.neg ? 'bad' : ''}">${esc(g.grade)}</span>`).join('')}</li>`).join('')}</ul></section>`
         : '') +
       (d.debts.length
         ? `<section class="dbsec db-debts"><h2>${ic('warn')}${esc(t('db_neg'))}<span class="pill bad">${neg}</span></h2><ul class="dblist">${d.debts.map(g => (g.module ? `<li class="dbgroup"><h3>${ic('books', 'xs')}${esc(g.module)}</h3><ul>${g.items.map(row)}</ul></li>` : g.items.map(row))).join('')}</ul></section>`
@@ -1896,7 +1932,7 @@
   const sheet = inner => {
     const d = $('#sheet');
     d.innerHTML = `<div class="sheet"><button class="icon-btn x" data-act="close" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${ic('x')}</button>${inner}</div>`;
-    d.showModal();
+    if (!d.open) d.showModal();
   };
   async function openGrade(si, gi) {
     const s = (await loadGrades())[si],
@@ -2130,39 +2166,87 @@
     store.set('hcol3', hcol);
     view._draw ? view._draw() : route();
   };
+  // A colour is stored as hue + saturation; lightness comes from the theme (see --c-l), so any picked colour stays readable.
+  const SAT_BASE = 60; // saturation (%) that k = 1 stands for in the CSS
+  const hueSatToHex = (h, s) => {
+    const a = (s / 100) * 0.5; // HSL at 50 % lightness
+    const channel = n => {
+      const k = (n + h / 30) % 12;
+      const v = 0.5 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(v * 255)
+        .toString(16)
+        .padStart(2, '0');
+    };
+    return `#${channel(0)}${channel(8)}${channel(4)}`;
+  };
+  const hexToHueSat = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    const sat = d === 0 ? 0 : d / (1 - Math.abs(max + min - 1));
+    const sector = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [Math.round(sector * 60) % 360, Math.round(sat * 100)];
+  };
   function openColor(key, label) {
     const [cur, curK] = slot(key);
-    sheet(
-      `<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(label)}</h3><div class="swatches">${TONES.flatMap(k =>
-        GRID.map(h => [h, k]),
+    const swatches = TONES.flatMap(k => GRID.map(h => [h, k]))
+      .map(
+        ([h, k]) =>
+          `<button class="swatch" data-act="setcolor" data-key="${esc(key)}" data-h="${h}" data-k="${k}" style="--h:${h};--k:${k}" aria-pressed="${h === cur && k === curK}" aria-label="${esc(t('pick_color'))} ${h}"></button>`,
       )
-        .map(
-          ([h, k]) =>
-            `<button class="swatch" data-act="setcolor" data-key="${esc(key)}" data-h="${h}" data-k="${k}" style="--h:${h};--k:${k}" aria-pressed="${h === cur && k === curK}" aria-label="${esc(t('pick_color'))} ${h}"></button>`,
-        )
-        .join(
-          '',
-        )}</div><div class="wheel sc" style="--h:${cur}" role="slider" aria-label="${esc(t('pick_color'))}" aria-valuemin="0" aria-valuemax="359" aria-valuenow="${cur}"><i class="knob"></i></div>`,
+      .join('');
+    const keyAttrs = `data-key="${esc(key)}" data-label="${esc(label)}"`;
+    sheet(
+      `<p class="sub">${esc(t('pick_color'))}</p><h3>${esc(label)}</h3><div class="swatches">${swatches}</div>
+      <div class="wheel" role="slider" aria-label="${esc(t('pick_color'))}" aria-valuemin="0" aria-valuemax="359"><i class="knob"></i></div>
+      <div class="hexrow"><i class="preview"></i><input class="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex"><button class="btn" data-act="resetcolor" ${keyAttrs}>${esc(t('color_reset'))}</button><button class="btn" data-act="randomcolor" ${keyAttrs}>${esc(t('color_random'))}</button><button class="btn" data-act="resetall" ${keyAttrs}>${esc(t('color_reset_all'))}</button></div>
+      <p class="sub hint">${esc(t('color_hint'))}</p>`,
     );
-    const w = $('#sheet .wheel');
-    const set = ev => {
-      const r = w.getBoundingClientRect();
-      const h =
-        Math.round(
-          (Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180) / Math.PI + 450,
-        ) % 360;
-      w.style.setProperty('--h', h);
-      hcol[key] = [h, 1];
+    const wheel = $('#sheet .wheel');
+    const preview = $('#sheet .preview');
+    const hex = $('#sheet .hex');
+    const show = (h, k) => {
+      const sat = Math.min(100, k * SAT_BASE);
+      const angle = (h * Math.PI) / 180;
+      wheel.style.setProperty('--h', h);
+      wheel.setAttribute('aria-valuenow', h);
+      wheel.querySelector('.knob').style.left = `${50 + (sat / 2) * Math.sin(angle)}%`;
+      wheel.querySelector('.knob').style.top = `${50 - (sat / 2) * Math.cos(angle)}%`;
+      preview.style.cssText = `--h:${h};--k:${k}`;
+      hex.value = hueSatToHex(h, sat);
     };
-    w.onpointerdown = ev => {
-      w.setPointerCapture(ev.pointerId);
-      set(ev);
-      w.onpointermove = set;
+    const choose = (h, k) => {
+      hcol[key] = [h, k];
+      show(h, k);
     };
-    w.onpointerup = () => {
-      w.onpointermove = null;
+    const fromPointer = ev => {
+      const box = wheel.getBoundingClientRect();
+      const dx = ev.clientX - box.left - box.width / 2;
+      const dy = ev.clientY - box.top - box.height / 2;
+      const h = Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 450) % 360;
+      const sat = Math.min(1, Math.hypot(dx, dy) / (box.width / 2)) * 100;
+      choose(h, +(sat / SAT_BASE).toFixed(2));
+    };
+    wheel.onpointerdown = ev => {
+      wheel.setPointerCapture(ev.pointerId);
+      fromPointer(ev);
+      wheel.onpointermove = fromPointer;
+    };
+    wheel.onpointerup = () => {
+      wheel.onpointermove = null;
       recolor();
     };
+    hex.oninput = () => {
+      const typed = hex.value.trim().replace(/^#?/, '#');
+      if (!/^#[0-9a-f]{6}$/i.test(typed)) return;
+      const [h, sat] = hexToHueSat(typed);
+      hcol[key] = [h, +(sat / SAT_BASE).toFixed(2)];
+      show(h, hcol[key][1]);
+      recolor();
+      hex.value = typed; // keep what was typed instead of the rounded round-trip
+    };
+    show(cur, curK);
   }
   // Lesson feedback on one entry (the portal's "Anna tunnile tagasisidet"): two short texts, saved with SAVE_LESSON_FEEDBACK.
   // The entry is found again in the cached daybook response, so the form knows its K_lesson_id and shows what was already written.
@@ -2289,7 +2373,19 @@
     location.reload();
   }
 
+  // A click on a modal's dimmed backdrop lands on the <dialog> itself, outside its box: close it (palette and every sheet).
+  let pressedOnBackdrop = false;
+  function closeOnBackdrop(e) {
+    const dialog = e.target;
+    if (!(dialog instanceof HTMLDialogElement) || !pressedOnBackdrop) return false;
+    const box = dialog.getBoundingClientRect();
+    const outside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    if (outside) dialog.close();
+    return outside;
+  }
   function onClick(e) {
+    if (closeOnBackdrop(e)) return;
+    if (e.target.closest('a.lnk')) return; // a link inside a clickable row opens its own address, not the row
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const d = el.dataset;
@@ -2337,6 +2433,21 @@
         view._draw ? view._draw() : route();
         break;
       case 'color':
+        openColor(d.key, d.label);
+        break;
+      case 'resetcolor':
+        delete hcol[d.key];
+        recolor();
+        openColor(d.key, d.label);
+        break;
+      case 'resetall':
+        hcol = {};
+        recolor();
+        openColor(d.key, d.label);
+        break;
+      case 'randomcolor':
+        hcol[d.key] = [Math.floor(Math.random() * 360), +((45 + Math.random() * 45) / SAT_BASE).toFixed(2)];
+        recolor();
         openColor(d.key, d.label);
         break;
       case 'setcolor':
